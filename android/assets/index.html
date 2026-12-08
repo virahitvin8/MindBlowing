@@ -19,7 +19,7 @@
     }
     .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
     h1 {
-      margin: 0; font-size: 1.4rem;
+      margin: 0; font-size: 1.35rem;
       background: linear-gradient(90deg, var(--accent), var(--accent3));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
@@ -32,19 +32,19 @@
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 12px; padding: 14px; margin-bottom: 12px;
     }
-    .card h2 { margin: 0 0 6px; font-size: 1.05rem; }
-    .sub { margin: 0 0 12px; font-size: 0.84rem; color: var(--muted); }
+    .card h2 { margin: 0 0 6px; font-size: 1rem; }
+    .sub { margin: 0 0 10px; font-size: 0.82rem; color: var(--muted); }
     .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .chip {
-      padding: 12px 10px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); font-size: 0.85rem; font-weight: 600;
+      padding: 11px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 0.84rem; font-weight: 600;
       text-align: left; cursor: pointer;
     }
-    .chip small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .chip small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
     .chip.active { border-color: var(--accent); background: rgba(0, 245, 212, 0.14); color: var(--accent); }
     .status-pill {
       padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12);
-      border: 1px solid #10b981; color: #a7f3d0; font-size: 0.85rem; margin-bottom: 12px;
+      border: 1px solid #10b981; color: #a7f3d0; font-size: 0.84rem; margin-bottom: 12px;
     }
     .btn-stop {
       width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
@@ -55,16 +55,16 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.5.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v1.6.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
-    Background Audio Engine Active: CLEAR (enhancing YouTube, Chrome, Spotify &amp; Bluetooth)
+    Audio: CLEAR | Video: NORMAL (active across YouTube, Chrome, VLC &amp; Bluetooth)
   </div>
 
   <div class="card">
-    <h2>System-Wide Audio Modes</h2>
-    <p class="sub">Runs in the background across YouTube, Chrome, VLC, and all apps until you stop or close MindBlowing Studio.</p>
+    <h2>1. System-Wide Audio Modes</h2>
+    <p class="sub">Applies in the background to all apps &amp; Bluetooth speakers.</p>
     <div class="mode-grid" id="fx-chips">
       <button class="chip active" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
       <button class="chip" data-fx="deep">Deep Audio<small>Sub-bass warmth &amp; depth</small></button>
@@ -77,26 +77,45 @@
     </div>
   </div>
 
+  <div class="card">
+    <h2>2. System-Wide Video Modes</h2>
+    <p class="sub">Overlays live over YouTube, Chrome, VLC, and all apps without blocking touch.</p>
+    <div class="mode-grid" id="video-chips">
+      <button class="chip" data-video="psychedelic">Psychedelic Hue<small>Animated rainbow pulse</small></button>
+      <button class="chip" data-video="neon">Neon Glow<small>Cyan-magenta studio tint</small></button>
+      <button class="chip" data-video="anaglyph3d">3D Anaglyph Tint<small>Red/Cyan stereo wash</small></button>
+      <button class="chip" data-video="cinema">Cinema Warm<small>Warm amber film grade</small></button>
+      <button class="chip" data-video="crisp">Crisp Daylight<small>Cool clarity boost</small></button>
+      <button class="chip active" data-video="normal">Normal / Off<small>Remove video overlay</small></button>
+    </div>
+  </div>
+
   <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
 
   <script>
-    const VERSION = "1.5.0";
+    const VERSION = "1.6.0";
     const statusEl = document.getElementById("status");
 
     document.querySelectorAll("#fx-chips .chip").forEach((c) => {
       c.addEventListener("click", () => {
         document.querySelectorAll("#fx-chips .chip").forEach((x) => x.classList.remove("active"));
         c.classList.add("active");
-        if (window.AndroidAudioFX) {
-          statusEl.textContent = window.AndroidAudioFX.applyPreset(c.dataset.fx);
-        }
+        if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.applyPreset(c.dataset.fx);
+      });
+    });
+
+    document.querySelectorAll("#video-chips .chip").forEach((c) => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll("#video-chips .chip").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.applyVideoMode(c.dataset.video);
       });
     });
 
     document.getElementById("stop-btn").addEventListener("click", () => {
       if (window.AndroidAudioFX) {
         statusEl.textContent = window.AndroidAudioFX.stopEngine();
-        document.querySelectorAll("#fx-chips .chip").forEach((x) => x.classList.remove("active"));
+        document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
       }
     });
 

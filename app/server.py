@@ -32,6 +32,9 @@ if LOCAL_BIN not in os.environ.get("PATH", "").split(os.pathsep):
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+VIDEO_MODE_STOP = threading.Event()
+ACTIVE_VIDEO_MODE = "normal"
+ACTIVE_AUDIO_MODE = "LoudnessCrystalEqualizer"
 
 
 def build_shader_presets() -> dict[str, list[str]]:
@@ -227,8 +230,10 @@ def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: b
 
 
 def apply_easyeffects_preset(preset_name: str) -> dict:
+    global ACTIVE_AUDIO_MODE
     if not preset_name:
         return {"ok": False, "error": "No preset specified."}
+    ACTIVE_AUDIO_MODE = preset_name
     if preset_name == "__bypass__":
         if shutil.which("easyeffects"):
             subprocess.Popen(["easyeffects", "-b", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -249,7 +254,81 @@ def apply_easyeffects_preset(preset_name: str) -> dict:
     return {"ok": False, "error": "EasyEffects is not installed."}
 
 
+def get_primary_x11_output() -> str:
+    if not shutil.which("xrandr"):
+        return ""
+    try:
+        out = subprocess.check_output(["xrandr", "--query"], text=True, stderr=subprocess.DEVNULL)
+        for line in out.splitlines():
+            if " connected" in line:
+                return line.split()[0]
+    except Exception:
+        pass
+    return ""
+
+
+def set_xrandr_gamma(gamma: str, brightness: str = "1.0"):
+    out = get_primary_x11_output()
+    if out:
+        subprocess.run(
+            ["xrandr", "--output", out, "--gamma", gamma, "--brightness", brightness],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def apply_system_video_mode(mode: str) -> dict:
+    global ACTIVE_VIDEO_MODE
+    VIDEO_MODE_STOP.set()
+    time.sleep(0.05)
+    VIDEO_MODE_STOP.clear()
+    ACTIVE_VIDEO_MODE = mode
+
+    shader_map = {
+        "psychedelic": "psychedelic",
+        "neon": "neonvhs",
+        "anaglyph3d": "anaglyph3d",
+        "cinema": "youtube",
+        "crisp": "fsr",
+        "normal": "none",
+    }
+    if mpv_ipc_send(["get_property", "pid"]):
+        presets = build_shader_presets()
+        mpv_ipc_send(["set_property", "glsl-shaders", presets.get(shader_map.get(mode, "none"), [])])
+
+    if mode == "normal":
+        set_xrandr_gamma("1.0:1.0:1.0", "1.0")
+    elif mode == "neon":
+        set_xrandr_gamma("0.92:1.12:1.22", "1.02")
+    elif mode == "anaglyph3d":
+        set_xrandr_gamma("1.20:0.88:1.12", "1.0")
+    elif mode == "cinema":
+        set_xrandr_gamma("1.14:0.96:0.78", "0.95")
+    elif mode == "crisp":
+        set_xrandr_gamma("0.96:1.04:1.14", "1.06")
+    elif mode == "psychedelic":
+        def cycle():
+            import math
+            t = 0.0
+            while not VIDEO_MODE_STOP.is_set():
+                r = 1.0 + 0.16 * math.sin(t)
+                g = 1.0 + 0.16 * math.sin(t + 2.094)
+                b = 1.0 + 0.16 * math.sin(t + 4.188)
+                set_xrandr_gamma(f"{r:.2f}:{g:.2f}:{b:.2f}", "1.02")
+                t += 0.18
+                VIDEO_MODE_STOP.wait(0.18)
+
+        threading.Thread(target=cycle, daemon=True).start()
+
+    return {
+        "ok": True,
+        "message": f"Audio: {ACTIVE_AUDIO_MODE} | Video: {mode.upper()} (active across Chrome, YouTube, VLC & screen)",
+    }
+
+
 def stop_background_engine():
+    VIDEO_MODE_STOP.set()
+    set_xrandr_gamma("1.0:1.0:1.0", "1.0")
     if shutil.which("easyeffects"):
         subprocess.run(["easyeffects", "-q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif shutil.which("flatpak"):
@@ -444,6 +523,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             )
         if parsed.path == "/api/apply-preset":
             return self._send_json(apply_easyeffects_preset(payload.get("preset", "")))
+        if parsed.path == "/api/apply-video-mode":
+            return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
         if parsed.path == "/api/download":
             return self._send_json(start_download(payload.get("url", "").strip()))
         if parsed.path == "/api/launch-tool":

@@ -49,10 +49,18 @@
         </div>
       </div>
 
-      <!-- SECTION 2: BACKGROUND AUDIO-REACTIVE & BROWSER VISUALS -->
+      <!-- SECTION 2: SYSTEM-WIDE VIDEO MODES -->
       <div class="card section-card">
-        <h2>2. Audio-Reactive Visuals (Chrome / VLC / Bluetooth)</h2>
-        <p class="muted-text">Reacts live to whatever is playing on your Bluetooth speaker, Chrome, or VLC.</p>
+        <h2>2. System-Wide Video Modes (All Apps)</h2>
+        <p class="muted-text">Applies live across Chrome YouTube, VLC, and your screen (plus mpv shaders) until stopped.</p>
+        <div class="chip-grid" id="video-mode-chips">
+          <button class="mode-chip video-mode-btn" data-vmode="psychedelic">Psychedelic Hue Cycle</button>
+          <button class="mode-chip video-mode-btn" data-vmode="neon">Neon Cyan-Magenta</button>
+          <button class="mode-chip video-mode-btn" data-vmode="anaglyph3d">3D Anaglyph Tint</button>
+          <button class="mode-chip video-mode-btn" data-vmode="cinema">Cinema Warm Grade</button>
+          <button class="mode-chip video-mode-btn" data-vmode="crisp">Crisp Daylight</button>
+          <button class="mode-chip video-mode-btn active" data-vmode="normal">Normal / Reset</button>
+        </div>
         <div class="chip-grid">
           <button class="mode-chip tool-launch" data-tool="cava">cava Spectrum (Bluetooth/PipeWire)</button>
           <button class="mode-chip tool-launch" data-tool="hydra">Hydra Warp (Capture VLC / Chrome)</button>

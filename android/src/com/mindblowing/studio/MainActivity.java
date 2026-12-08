@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -26,8 +27,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Automatically start the global background audio service when app opens
-        startAudioService("clear");
+        startAudioService("clear", null);
 
         webView = new WebView(this);
         WebSettings ws = webView.getSettings();
@@ -39,10 +39,11 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/index.html");
     }
 
-    private void startAudioService(String mode) {
+    private void startAudioService(String audioMode, String videoMode) {
         Intent svc = new Intent(this, MindBlowingAudioService.class);
         svc.setAction(MindBlowingAudioService.ACTION_APPLY_MODE);
-        svc.putExtra(MindBlowingAudioService.EXTRA_MODE, mode);
+        if (audioMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_MODE, audioMode);
+        if (videoMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_VIDEO, videoMode);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
@@ -53,20 +54,28 @@ public class MainActivity extends Activity {
     public class AudioFXBridge {
         @JavascriptInterface
         public String applyPreset(String mode) {
-            startAudioService(mode);
-            return "Background Audio Active: " + mode.toUpperCase() + " (applies to YouTube, Chrome & all apps)";
+            startAudioService(mode, null);
+            return "Audio: " + mode.toUpperCase() + " | Video: " + MindBlowingAudioService.getActiveVideo().toUpperCase();
+        }
+
+        @JavascriptInterface
+        public String applyVideoMode(String video) {
+            if (!"normal".equals(video) && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Allow 'Display over other apps' for system-wide video modes", Toast.LENGTH_LONG).show();
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                });
+                return "Grant 'Display over other apps' permission, then tap Video Mode again.";
+            }
+            startAudioService(null, video);
+            return "Audio: " + MindBlowingAudioService.getActiveMode().toUpperCase() + " | Video: " + video.toUpperCase();
         }
 
         @JavascriptInterface
         public String stopEngine() {
-            Intent svc = new Intent(MainActivity.this, MindBlowingAudioService.class);
-            stopService(svc);
-            return "Background Audio Engine stopped.";
-        }
-
-        @JavascriptInterface
-        public String getActiveMode() {
-            return MindBlowingAudioService.isRunning() ? MindBlowingAudioService.getActiveMode() : "stopped";
+            stopService(new Intent(MainActivity.this, MindBlowingAudioService.class));
+            return "Background Audio & Video Engine stopped.";
         }
 
         @JavascriptInterface

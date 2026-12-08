@@ -5,22 +5,37 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Shader;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.Virtualizer;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.View;
+import android.view.WindowManager;
 
 public class MindBlowingAudioService extends Service {
     public static final String ACTION_APPLY_MODE = "com.mindblowing.studio.APPLY_MODE";
+    public static final String ACTION_APPLY_VIDEO = "com.mindblowing.studio.APPLY_VIDEO";
     public static final String ACTION_STOP = "com.mindblowing.studio.STOP";
     public static final String EXTRA_MODE = "mode";
+    public static final String EXTRA_VIDEO = "video";
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
     private static String activeMode = "clear";
+    private static String activeVideo = "normal";
     private static boolean running = false;
 
     private Equalizer equalizer;
@@ -28,21 +43,34 @@ public class MindBlowingAudioService extends Service {
     private Virtualizer virtualizer;
     private LoudnessEnhancer loudness;
 
-    public static String getActiveMode() {
-        return activeMode;
-    }
+    private WindowManager windowManager;
+    private VideoOverlayView overlayView;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private float huePhase = 0f;
 
-    public static boolean isRunning() {
-        return running;
-    }
+    private final Runnable animRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (overlayView != null && "psychedelic".equals(activeVideo)) {
+                huePhase = (huePhase + 2.5f) % 360f;
+                overlayView.invalidate();
+                handler.postDelayed(this, 50);
+            }
+        }
+    };
+
+    public static String getActiveMode() { return activeMode; }
+    public static String getActiveVideo() { return activeVideo; }
+    public static boolean isRunning() { return running; }
 
     @Override
     public void onCreate() {
         super.onCreate();
         running = true;
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         initEffects();
         createNotificationChannel();
-        startForeground(NOTIF_ID, buildNotification("Active Mode: " + activeMode.toUpperCase()));
+        startForeground(NOTIF_ID, buildNotification());
     }
 
     private void initEffects() {
@@ -67,9 +95,9 @@ public class MindBlowingAudioService extends Service {
                 return START_NOT_STICKY;
             }
             String mode = intent.getStringExtra(EXTRA_MODE);
-            if (mode != null && !mode.isEmpty()) {
-                applyPreset(mode);
-            }
+            if (mode != null && !mode.isEmpty()) applyPreset(mode);
+            String video = intent.getStringExtra(EXTRA_VIDEO);
+            if (video != null && !video.isEmpty()) applyVideoMode(video);
         }
         return START_STICKY;
     }
@@ -91,37 +119,22 @@ public class MindBlowingAudioService extends Service {
 
             if ("clear".equals(mode)) {
                 setFx(400, 450, 500);
-                for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.65) : (short) (max * 0.25);
-                    equalizer.setBandLevel(i, lvl);
-                }
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.65) : (short) (max * 0.25));
             } else if ("deep".equals(mode)) {
                 setFx(900, 400, 350);
-                for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0) ? (short) (max * 0.95) : (i == 1 ? (short) (max * 0.55) : (short) 0);
-                    equalizer.setBandLevel(i, lvl);
-                }
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.95) : (i == 1 ? (short) (max * 0.55) : (short) 0));
             } else if ("heavy".equals(mode)) {
                 setFx(1000, 650, 750);
-                for (short i = 0; i < bands; i++) {
-                    short lvl = (i <= 1) ? (short) (max * 0.9) : (i == bands - 1 ? (short) (max * 0.6) : (short) (max * 0.2));
-                    equalizer.setBandLevel(i, lvl);
-                }
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.9) : (i == bands - 1 ? (short) (max * 0.6) : (short) (max * 0.2)));
             } else if ("spatial".equals(mode)) {
                 setFx(350, 950, 300);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
             } else if ("vocal".equals(mode)) {
                 setFx(150, 250, 450);
-                for (short i = 0; i < bands; i++) {
-                    short lvl = (i >= 1 && i <= bands - 2) ? (short) (max * 0.6) : (short) (min * 0.2);
-                    equalizer.setBandLevel(i, lvl);
-                }
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.6) : (short) (min * 0.2));
             } else if ("club".equals(mode)) {
                 setFx(800, 800, 650);
-                for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i == bands - 1) ? (short) (max * 0.85) : (short) (max * 0.15);
-                    equalizer.setBandLevel(i, lvl);
-                }
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.85) : (short) (max * 0.15));
             } else if ("loudness".equals(mode)) {
                 setFx(550, 400, 950);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.45));
@@ -129,12 +142,83 @@ public class MindBlowingAudioService extends Service {
                 setFx(0, 0, 0);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) 0);
             }
-
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) {
-                nm.notify(NOTIF_ID, buildNotification("Background Audio Active: " + mode.toUpperCase()));
-            }
+            updateNotification();
         } catch (Throwable ignored) {
+        }
+    }
+
+    private void applyVideoMode(String video) {
+        activeVideo = video;
+        handler.removeCallbacks(animRunnable);
+        if ("normal".equals(video)) {
+            removeOverlay();
+            updateNotification();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            updateNotification();
+            return;
+        }
+        ensureOverlay();
+        if (overlayView != null) overlayView.invalidate();
+        if ("psychedelic".equals(video)) handler.post(animRunnable);
+        updateNotification();
+    }
+
+    private void ensureOverlay() {
+        if (overlayView != null || windowManager == null) return;
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            : WindowManager.LayoutParams.TYPE_SYSTEM_OVERLAY;
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        );
+        overlayView = new VideoOverlayView(this);
+        windowManager.addView(overlayView, lp);
+    }
+
+    private void removeOverlay() {
+        if (overlayView != null && windowManager != null) {
+            try { windowManager.removeView(overlayView); } catch (Throwable ignored) {}
+            overlayView = null;
+        }
+    }
+
+    private class VideoOverlayView extends View {
+        private final Paint paint = new Paint();
+
+        VideoOverlayView(Context ctx) { super(ctx); }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if ("psychedelic".equals(activeVideo)) {
+                int c1 = Color.HSVToColor(46, new float[]{huePhase, 0.9f, 1.0f});
+                int c2 = Color.HSVToColor(46, new float[]{(huePhase + 140f) % 360f, 0.9f, 1.0f});
+                paint.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else if ("neon".equals(activeVideo)) {
+                paint.setShader(new LinearGradient(0, 0, w, h, Color.argb(45, 0, 245, 212), Color.argb(45, 241, 91, 181), Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else if ("anaglyph3d".equals(activeVideo)) {
+                paint.setShader(new LinearGradient(0, 0, w, 0, Color.argb(48, 255, 0, 40), Color.argb(48, 0, 235, 255), Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else if ("cinema".equals(activeVideo)) {
+                paint.setShader(null);
+                paint.setColor(Color.argb(38, 255, 160, 60));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else if ("crisp".equals(activeVideo)) {
+                paint.setShader(null);
+                paint.setColor(Color.argb(26, 120, 210, 255));
+                canvas.drawRect(0, 0, w, h, paint);
+            }
         }
     }
 
@@ -143,21 +227,23 @@ public class MindBlowingAudioService extends Service {
             if (bassBoost != null) bassBoost.setStrength((short) bass);
             if (virtualizer != null) virtualizer.setStrength((short) virt);
             if (loudness != null) loudness.setTargetGain(gainMb);
-        } catch (Throwable ignored) {
-        }
+        } catch (Throwable ignored) {}
     }
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "MindBlowing Background Audio", NotificationManager.IMPORTANCE_LOW
-            );
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "MindBlowing Background Engine", NotificationManager.IMPORTANCE_LOW);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
     }
 
-    private Notification buildNotification(String text) {
+    private void updateNotification() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(NOTIF_ID, buildNotification());
+    }
+
+    private Notification buildNotification() {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent openPi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
@@ -169,8 +255,8 @@ public class MindBlowingAudioService extends Service {
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
 
-        return b.setContentTitle("MindBlowing Studio")
-            .setContentText(text)
+        return b.setContentTitle("MindBlowing Studio Active")
+            .setContentText("Audio: " + activeMode.toUpperCase() + " | Video: " + activeVideo.toUpperCase())
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentIntent(openPi)
             .addAction(new Notification.Action.Builder(null, "Stop", stopPi).build())
@@ -187,6 +273,8 @@ public class MindBlowingAudioService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        handler.removeCallbacks(animRunnable);
+        removeOverlay();
         if (equalizer != null) equalizer.release();
         if (bassBoost != null) bassBoost.release();
         if (virtualizer != null) virtualizer.release();
@@ -195,7 +283,5 @@ public class MindBlowingAudioService extends Service {
     }
 
     @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    public IBinder onBind(Intent intent) { return null; }
 }

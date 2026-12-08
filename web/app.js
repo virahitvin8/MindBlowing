@@ -113,6 +113,20 @@ function bindStudio() {
     });
   });
 
+  document.querySelectorAll(".video-mode-btn").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      document.querySelectorAll(".video-mode-btn").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      const res = await fetch("/api/apply-video-mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: chip.dataset.vmode })
+      });
+      const data = await res.json();
+      showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+    });
+  });
+
   document.getElementById("download-btn").addEventListener("click", async () => {
     const url = document.getElementById("media-target").value.trim();
     const res = await fetch("/api/download", {
