@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
         startAudioService("woofer200", null, 160, null);
 
         webView = new WebView(this);
+        webView.setFitsSystemWindows(true);
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -255,7 +256,7 @@ public class MainActivity extends Activity {
             svc.putExtra(MindBlowingAudioService.EXTRA_CAL_TREBLE, treblePct);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
             else startService(svc);
-            return "Calibration Applied — Bass: " + bassPct + "% | Clarity: " + midPct + "% | Sparkle: " + treblePct + "%";
+            return "Sub-Bass: " + bassPct + "% | Clarity: " + midPct + "% | Sparkle: " + treblePct + "%";
         }
 
         @JavascriptInterface

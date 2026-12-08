@@ -12,7 +12,7 @@
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 14px;
+      margin: 0; padding: 14px 14px 96px 14px;
       font-family: system-ui, -apple-system, sans-serif;
       background: radial-gradient(circle at top right, #1b1136, var(--bg) 55%);
       color: var(--text);
@@ -58,16 +58,26 @@
       width: 100%; height: 180px; border-radius: 10px; border: 1px solid var(--border);
       display: block; margin-top: 8px; background: #000;
     }
+    .toggle-btn {
+      min-width: 52px; padding: 6px 8px; border-radius: 8px; font-size: 0.75rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer;
+    }
+    .toggle-btn.on { border-color: var(--accent); background: rgba(0, 245, 212, 0.16); color: var(--accent); }
+    .sticky-stop-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: rgba(11, 13, 20, 0.96); border-top: 1px solid var(--border);
+    }
     .btn-stop {
-      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
-      background: rgba(239, 68, 68, 0.14); color: #fecaca; font-weight: 700; font-size: 0.9rem;
+      width: 100%; padding: 13px; border-radius: 10px; border: 1px solid #ef4444;
+      background: rgba(239, 68, 68, 0.22); color: #fecaca; font-weight: 700; font-size: 0.95rem;
     }
   </style>
 </head>
 <body>
   <div class="header">
     <h1>MindBlowing</h1>
-    <button id="update-btn" class="badge">v2.6.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.7.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -81,6 +91,21 @@
       <span class="slider-lbl">Master Boost</span>
       <input id="boost-slider" type="range" min="100" max="200" step="5" value="160" />
       <span id="boost-val" class="pct-pill">160%</span>
+    </div>
+    <div class="slider-row">
+      <button id="tog-bass" class="toggle-btn on">Sub-Bass ON</button>
+      <input id="cal-bass" type="range" min="0" max="100" value="75" />
+      <span id="cal-bass-val" class="pct-pill">75%</span>
+    </div>
+    <div class="slider-row">
+      <button id="tog-mid" class="toggle-btn on">Clarity ON</button>
+      <input id="cal-mid" type="range" min="0" max="100" value="65" />
+      <span id="cal-mid-val" class="pct-pill">65%</span>
+    </div>
+    <div class="slider-row">
+      <button id="tog-treble" class="toggle-btn on">Sparkle ON</button>
+      <input id="cal-treble" type="range" min="0" max="100" value="70" />
+      <span id="cal-treble-val" class="pct-pill">70%</span>
     </div>
     <div class="mode-grid" id="fx-chips">
       <button class="chip" data-fx="upbeat">Upbeat Party Energy<small>Punchy kick + bright hype highs</small></button>
@@ -129,7 +154,9 @@
     <div id="gm-tracks" style="max-height:190px;overflow-y:auto;font-size:0.8rem;"></div>
   </div>
 
-  <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
+  <div class="sticky-stop-bar">
+    <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
+  </div>
 
   <script>
     const statusEl = document.getElementById("status");
@@ -139,6 +166,36 @@
     slider.addEventListener("input", () => {
       valEl.textContent = `${slider.value}%`;
       if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
+    });
+
+    // Sub-Bass, Clarity & Sparkle ON/OFF toggles + % sliders
+    const bandsState = { bass: true, mid: true, treble: true };
+    const cb = document.getElementById("cal-bass"), cm = document.getElementById("cal-mid"), ct = document.getElementById("cal-treble");
+    function syncBands() {
+      document.getElementById("cal-bass-val").textContent = bandsState.bass ? `${cb.value}%` : "OFF";
+      document.getElementById("cal-mid-val").textContent = bandsState.mid ? `${cm.value}%` : "OFF";
+      document.getElementById("cal-treble-val").textContent = bandsState.treble ? `${ct.value}%` : "OFF";
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = window.AndroidAudioFX.setCalibration(
+          bandsState.bass ? parseInt(cb.value, 10) : 0,
+          bandsState.mid ? parseInt(cm.value, 10) : 50,
+          bandsState.treble ? parseInt(ct.value, 10) : 50
+        );
+      }
+    }
+    [cb, cm, ct].forEach((el) => el.addEventListener("input", syncBands));
+    [
+      ["tog-bass", "bass", "Sub-Bass"],
+      ["tog-mid", "mid", "Clarity"],
+      ["tog-treble", "treble", "Sparkle"]
+    ].forEach(([id, key, label]) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener("click", () => {
+        bandsState[key] = !bandsState[key];
+        btn.classList.toggle("on", bandsState[key]);
+        btn.textContent = `${label} ${bandsState[key] ? "ON" : "OFF"}`;
+        syncBands();
+      });
     });
 
     document.querySelectorAll("#fx-chips .chip").forEach((c) => {

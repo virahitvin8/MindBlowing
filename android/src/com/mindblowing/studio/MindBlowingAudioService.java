@@ -310,8 +310,8 @@ public class MindBlowingAudioService extends Service {
             short max = range[1];
             if (equalizer != null) equalizer.setEnabled(true);
             if (bassBoost != null) {
-                bassBoost.setEnabled(true);
-                bassBoost.setStrength((short) Math.min(650, Math.round(bassPct * 6.5f)));
+                bassBoost.setEnabled(bassPct > 0);
+                if (bassPct > 0) bassBoost.setStrength((short) Math.min(650, Math.round(bassPct * 6.5f)));
             }
             for (short i = 0; i < bands; i++) {
                 int pct = (i <= 1) ? Math.min(75, bassPct) : (i >= bands - 2 ? treblePct : midPct);
