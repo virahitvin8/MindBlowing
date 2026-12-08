@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=MindBlowing Studio
+Name=MindBlowing
 Comment=Play & enhance YouTube or local videos with GPU shaders, PipeWire DSP, and psychedelic visuals
 Exec=/home/akshit/Desktop/MindBlowing/app/launch.sh
 Icon=/home/akshit/Desktop/MindBlowing/assets/mindblowing.png

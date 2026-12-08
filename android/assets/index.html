@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MindBlowing Studio</title>
+  <title>MindBlowing</title>
   <style>
     :root {
       --bg: #0b0d14; --surface: #131724; --surface2: #1a2033;
@@ -66,8 +66,8 @@
 </head>
 <body>
   <div class="header">
-    <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v2.3.0 • Check Updates</button>
+    <h1>MindBlowing</h1>
+    <button id="update-btn" class="badge">v2.4.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -136,6 +136,27 @@
         <span id="cal-treble-val" class="pct-pill">75%</span>
       </div>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Ad-Free Music Dashboard (Up to 5 Gmail IDs)</h2>
+    <p class="sub">Add up to 5 Gmail accounts + playlist URLs to pull &amp; play all songs ad-free (YTXTube engine).</p>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+      <input id="gm-email" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
+      <input id="gm-url" type="text" placeholder="YouTube Playlist URL (with list=...)" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
+      <div style="display:flex;gap:6px;">
+        <button id="gm-add" class="chip" style="flex:1;text-align:center;">+ Add Gmail (Max 5)</button>
+        <button id="gm-sync" class="chip active" style="flex:1;text-align:center;">Sync Playlists</button>
+      </div>
+    </div>
+    <div id="gm-chips" class="mode-grid" style="margin-bottom:8px;"></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <button class="chip active lv-tab" data-lv="all" style="flex:1;text-align:center;">All</button>
+      <button class="chip lv-tab" data-lv="album" style="flex:1;text-align:center;">Albums</button>
+      <button class="chip lv-tab" data-lv="account" style="flex:1;text-align:center;">Gmail IDs</button>
+    </div>
+    <iframe id="adfree-player" style="width:100%;height:175px;border:0;border-radius:10px;display:none;margin-bottom:8px;" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+    <div id="gm-tracks" style="max-height:190px;overflow-y:auto;font-size:0.8rem;"></div>
   </div>
 
   <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
@@ -264,6 +285,85 @@
     document.getElementById("update-btn").addEventListener("click", () => {
       if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
     });
+
+    // 5-Gmail Ad-Free Music Dashboard
+    let gmData = JSON.parse(localStorage.getItem("mb_gmail_lib") || '{"accounts":[],"tracks":[]}');
+    let gmView = "all";
+    function saveGm() { localStorage.setItem("mb_gmail_lib", JSON.stringify(gmData)); }
+    function renderGm() {
+      document.getElementById("gm-chips").innerHTML = gmData.accounts.map((a, idx) =>
+        `<button class="chip" onclick="delGm(${idx})">${a.email} &times;</button>`
+      ).join("");
+      const box = document.getElementById("gm-tracks");
+      if (!gmData.tracks.length) {
+        box.innerHTML = `<div style="color:var(--muted);">No songs synced yet. Add a Gmail + YouTube playlist URL and tap Sync Playlists.</div>`;
+        return;
+      }
+      if (gmView === "all") {
+        box.innerHTML = gmData.tracks.map((t) =>
+          `<div onclick="playAdFree('${t.id}','${t.title.replace(/'/g,"")}')" style="padding:7px;border-bottom:1px solid var(--border);cursor:pointer;">▶ <strong>${t.title}</strong> <span style="color:var(--muted);">(${t.email})</span></div>`
+        ).join("");
+      } else {
+        const key = gmView === "album" ? "album" : "email";
+        const grp = {};
+        gmData.tracks.forEach((t) => { (grp[t[key]] = grp[t[key]] || []).push(t); });
+        box.innerHTML = Object.entries(grp).map(([k, arr]) =>
+          `<div style="padding:6px 0;"><strong>${k} (${arr.length})</strong>` +
+          arr.map((t) => `<div onclick="playAdFree('${t.id}','${t.title.replace(/'/g,"")}')" style="padding:4px 8px;color:var(--accent);cursor:pointer;">▶ ${t.title}</div>`).join("") +
+          `</div>`
+        ).join("");
+      }
+    }
+    window.delGm = (idx) => {
+      const em = gmData.accounts[idx].email;
+      gmData.accounts.splice(idx, 1);
+      gmData.tracks = gmData.tracks.filter((t) => t.email !== em);
+      saveGm(); renderGm();
+    };
+    window.playAdFree = (vid, title) => {
+      const fr = document.getElementById("adfree-player");
+      fr.style.display = "block";
+      fr.src = `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0`;
+      statusEl.textContent = `Playing Ad-Free: ${title}`;
+    };
+    document.getElementById("gm-add").addEventListener("click", () => {
+      const email = document.getElementById("gm-email").value.trim();
+      const url = document.getElementById("gm-url").value.trim();
+      if (gmData.accounts.length >= 5) { statusEl.textContent = "Maximum 5 Gmail accounts reached."; return; }
+      if (!email.includes("@")) { statusEl.textContent = "Enter a valid Gmail ID."; return; }
+      const m = url.match(/[?&]list=([A-Za-z0-9_-]+)/);
+      if (!m) { statusEl.textContent = "Paste a YouTube playlist URL containing list=..."; return; }
+      gmData.accounts.push({ email, listId: m[1] });
+      saveGm(); renderGm();
+      statusEl.textContent = `Added ${email}. Tap Sync Playlists.`;
+    });
+    document.getElementById("gm-sync").addEventListener("click", () => {
+      if (!window.AndroidAudioFX) return;
+      const tracks = [];
+      gmData.accounts.forEach((a) => {
+        const xml = window.AndroidAudioFX.fetchPlaylistFeed(a.listId);
+        if (!xml) return;
+        const doc = new DOMParser().parseFromString(xml, "text/xml");
+        const album = doc.querySelector("feed > title")?.textContent || "Playlist";
+        doc.querySelectorAll("entry").forEach((ent) => {
+          const vid = ent.getElementsByTagName("yt:videoId")[0]?.textContent || "";
+          const title = ent.querySelector("title")?.textContent || vid;
+          if (vid) tracks.push({ email: a.email, album, id: vid, title });
+        });
+      });
+      gmData.tracks = tracks;
+      saveGm(); renderGm();
+      statusEl.textContent = `Synced ${tracks.length} ad-free songs across ${gmData.accounts.length} Gmail(s).`;
+    });
+    document.querySelectorAll(".lv-tab").forEach((t) => {
+      t.addEventListener("click", () => {
+        document.querySelectorAll(".lv-tab").forEach((x) => x.classList.remove("active"));
+        t.classList.add("active");
+        gmView = t.dataset.lv;
+        renderGm();
+      });
+    });
+    renderGm();
   </script>
 </body>
 </html>

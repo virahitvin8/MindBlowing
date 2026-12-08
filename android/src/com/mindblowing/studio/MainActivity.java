@@ -3,6 +3,10 @@ package com.mindblowing.studio;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.ProgressDialog;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -49,6 +53,9 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
+
+        // Auto-check GitHub for updates on launch & send notification if available
+        checkAndInstallUpdate(true);
     }
 
     private void startAudioService(String audioMode, String videoMode, Integer boostPct, Boolean glowOn) {
@@ -74,7 +81,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void checkAndInstallUpdate() {
+    private void checkAndInstallUpdate(boolean silentIfUpToDate) {
         new Thread(() -> {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL("https://api.github.com/repos/virahitvin8/MindBlowing/releases/latest").openConnection();
@@ -102,26 +109,49 @@ public class MainActivity extends Activity {
                 }
 
                 final String finalApkUrl = apkUrl;
-                runOnUiThread(() -> {
-                    if (!latestTag.isEmpty() && !latestTag.equals(current) && !finalApkUrl.isEmpty()) {
-                        new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Update Available (v" + latestTag + ")")
-                            .setMessage("Download and install MindBlowing Studio v" + latestTag + " directly inside the app?")
-                            .setPositiveButton("Update Now", (d, w) -> downloadAndInstallApk(finalApkUrl))
-                            .setNegativeButton("Later", null)
-                            .show();
-                    } else {
-                        new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Up to Date")
-                            .setMessage("You are already running the latest version (v" + current + ").")
-                            .setPositiveButton("OK", null)
-                            .show();
-                    }
-                });
+                if (!latestTag.isEmpty() && !latestTag.equals(current) && !finalApkUrl.isEmpty()) {
+                    sendUpdateNotification(latestTag);
+                    runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("MindBlowing Update (v" + latestTag + ")")
+                        .setMessage("New MindBlowing v" + latestTag + " is ready (includes latest YTXTube ad-free & audio updates). Install now?")
+                        .setPositiveButton("Update Now", (d, w) -> downloadAndInstallApk(finalApkUrl))
+                        .setNegativeButton("Later", null)
+                        .show());
+                } else if (!silentIfUpToDate) {
+                    runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Up to Date")
+                        .setMessage("You are already running MindBlowing v" + current + ".")
+                        .setPositiveButton("OK", null)
+                        .show());
+                }
             } catch (Throwable t) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Update check failed: " + t.getMessage(), Toast.LENGTH_SHORT).show());
+                if (!silentIfUpToDate) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Update check failed: " + t.getMessage(), Toast.LENGTH_SHORT).show());
+                }
             }
         }).start();
+    }
+
+    private void sendUpdateNotification(String latestTag) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            String chId = "mindblowing_updates";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(new NotificationChannel(chId, "MindBlowing Updates", NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            PendingIntent pi = PendingIntent.getActivity(this, 202, openIntent, PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, chId)
+                : new Notification.Builder(this);
+            nm.notify(202, b.setContentTitle("MindBlowing Update Available")
+                .setContentText("Version v" + latestTag + " is ready — tap to update inside the app.")
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
+        } catch (Throwable ignored) {}
     }
 
     private void downloadAndInstallApk(String apkUrl) {
@@ -207,7 +237,24 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void checkUpdatesInApp() {
-            runOnUiThread(MainActivity.this::checkAndInstallUpdate);
+            runOnUiThread(() -> checkAndInstallUpdate(false));
+        }
+
+        @JavascriptInterface
+        public String fetchPlaylistFeed(String playlistId) {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://www.youtube.com/feeds/videos.xml?playlist_id=" + Uri.encode(playlistId)).openConnection();
+                conn.setRequestProperty("User-Agent", "MindBlowing-Android");
+                conn.setConnectTimeout(8000);
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line).append("\n");
+                br.close();
+                return sb.toString();
+            } catch (Throwable t) {
+                return "";
+            }
         }
 
         @JavascriptInterface

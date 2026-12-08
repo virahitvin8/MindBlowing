@@ -31,3 +31,6 @@
 [submodule "repos/WesselKroos-youtube-ambilight"]
 	path = repos/WesselKroos-youtube-ambilight
 	url = https://github.com/WesselKroos/youtube-ambilight.git
+[submodule "repos/Koustubh12345-YTXTube"]
+	path = repos/Koustubh12345-YTXTube
+	url = https://github.com/Koustubh12345/YTXTube.git

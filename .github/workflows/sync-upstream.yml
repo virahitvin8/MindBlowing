@@ -1,0 +1,45 @@
+name: Auto-Sync Upstream YTXTube & Submodules
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull latest upstream YTXTube & submodules
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git submodule update --remote repos/Koustubh12345-YTXTube repos/iwalton3-default-shader-pack repos/M0Rf30-easyeffects-presets
+
+      - name: Bump patch version & push if upstream changed
+        run: |
+          if git diff --quiet; then
+            echo "No upstream updates."
+            exit 0
+          fi
+          OLD_VER="$(cat VERSION | tr -d '[:space:]')"
+          IFS='.' read -r MAJ MIN PAT <<< "$OLD_VER"
+          NEW_VER="${MAJ}.${MIN}.$((PAT + 1))"
+          NEW_CODE=$((MAJ * 100 + MIN * 10 + PAT + 1))
+          echo "$NEW_VER" > VERSION
+          sed -i "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$NEW_CODE\"/" android/AndroidManifest.xml
+          sed -i "s/android:versionName=\"[^\"]*\"/android:versionName=\"$NEW_VER\"/" android/AndroidManifest.xml
+          sed -i "s/v$OLD_VER/v$NEW_VER/g" android/assets/index.html
+          git add -A
+          git commit -m "chore: auto-sync upstream YTXTube & submodules (v$NEW_VER)"
+          git push origin main
+          git tag -a "v$NEW_VER" -m "MindBlowing v$NEW_VER"
+          git push origin "v$NEW_VER"

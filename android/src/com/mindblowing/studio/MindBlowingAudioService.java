@@ -549,7 +549,7 @@ public class MindBlowingAudioService extends Service {
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
 
-        return b.setContentTitle("MindBlowing Studio (" + boostPercent + "% Boost)")
+        return b.setContentTitle("MindBlowing (" + boostPercent + "% Boost)")
             .setContentText("Audio: " + activeMode.toUpperCase() + " | Video: " + activeVideo.toUpperCase())
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentIntent(openPi)
