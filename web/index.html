@@ -3,80 +3,171 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MindBlowing — Linux Audio-Visual Master Stack Builder</title>
+  <title>MindBlowing Studio — Linux Audio-Visual Enhancer</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="hero">
     <div class="hero-inner">
-      <div class="badge">Ubuntu 24.04+ / Linux Mint 22+ / PipeWire</div>
-      <h1>MindBlowing Stack Builder</h1>
-      <p>Interactive Compatibility Matrix &amp; Shortlist Generator for Linux Audio DSP, Psychedelic Visuals, GPU Video Shaders, and Reactive Lighting.</p>
+      <div class="hero-top">
+        <div>
+          <div id="hw-badge" class="badge">Detecting laptop hardware...</div>
+          <h1>MindBlowing Studio</h1>
+          <p>Play &amp; enhance YouTube links or local videos with GPU shaders, PipeWire audio DSP, and real-time psychedelic visuals — tuned for your laptop.</p>
+        </div>
+        <nav class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="studio">Media Studio</button>
+          <button class="tab-btn" data-tab="suitability">Laptop Suitability (44)</button>
+          <button class="tab-btn" data-tab="builder">Stack Builder</button>
+        </nav>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="controls-panel card">
-      <div class="control-group">
-        <label for="display-select">Display Server</label>
-        <select id="display-select">
-          <option value="x11" selected>X11 (Mint Cinnamon / KDE X11)</option>
-          <option value="wayland">Wayland (Sway / Hyprland / KDE Wayland)</option>
-        </select>
-      </div>
+    <!-- TAB 1: MEDIA STUDIO -->
+    <section id="tab-studio" class="tab-panel active">
+      <div class="studio-grid">
+        <div class="card studio-main">
+          <h2>Play, Enhance &amp; Visualize</h2>
+          <div class="input-row">
+            <input id="media-target" type="text" placeholder="Paste YouTube / movie URL or browse a local video/audio file..." />
+            <button id="browse-btn" class="btn btn-secondary">Browse File...</button>
+          </div>
 
-      <div class="control-group">
-        <label for="gpu-select">GPU Tier</label>
-        <select id="gpu-select">
-          <option value="integrated" selected>Integrated Laptop GPU (Intel UHD / Iris)</option>
-          <option value="midrange">Mid-range Dedicated GPU</option>
-          <option value="rtx3060">NVIDIA RTX 3060+ (FP16 / Tensor Cores)</option>
-        </select>
-      </div>
+          <div class="studio-options">
+            <div class="control-group">
+              <label for="shader-select">Video Enhancement Shader (Intel UHD Tuned)</label>
+              <select id="shader-select">
+                <option value="youtube" selected>YouTube / Stream Pack (CAS + Static Grain)</option>
+                <option value="anime">Anime / Stylized Music Video (ArtCNN C4F16)</option>
+                <option value="liveaction">Live-Action Upscaler (FSRCNNX 8-0-4-1)</option>
+                <option value="fsr">Lightweight AMD FSR + CAS</option>
+                <option value="anime4k_fast">Anime4K Fast (CNN S)</option>
+                <option value="none">No Shader (Raw Hardware Decode)</option>
+              </select>
+            </div>
 
-      <div class="control-group">
-        <label for="pillar-select">Pillar Filter</label>
-        <select id="pillar-select">
-          <option value="all" selected>All 4 Pillars</option>
-          <option value="1">Pillar 1: PipeWire Audio DSP &amp; Spatial</option>
-          <option value="2">Pillar 2: Psychedelic &amp; Audio-Reactive Visuals</option>
-          <option value="3">Pillar 3: Video Shaders, Browser &amp; AI 3D</option>
-          <option value="4">Pillar 4: Reactive &amp; Ambient Lighting</option>
-        </select>
-      </div>
+            <div class="toggles-row">
+              <label class="toggle-chip">
+                <input id="opt-visualizer" type="checkbox" checked />
+                <span>Audio-Reactive Visualizer (mpv)</span>
+              </label>
+              <label class="toggle-chip">
+                <input id="opt-eq" type="checkbox" />
+                <span>15-Band Linear EQ (mpv)</span>
+              </label>
+            </div>
+          </div>
 
-      <div class="control-group search-group">
-        <label for="search-input">Search Repos</label>
-        <input id="search-input" type="search" placeholder="e.g. easyeffects, cava, mpv, wled..." />
-      </div>
-    </section>
+          <div class="studio-actions">
+            <button id="play-btn" class="btn btn-primary btn-lg">Play &amp; Enhance Now</button>
+            <button id="download-btn" class="btn btn-secondary btn-lg">Download Video (1080p MP4)</button>
+          </div>
 
-    <section class="blueprints-bar">
-      <span class="bar-label">Load Blueprint:</span>
-      <div id="blueprint-buttons" class="blueprint-buttons"></div>
-      <button id="clear-btn" class="btn btn-ghost">Clear Selection</button>
-    </section>
+          <div id="studio-status" class="studio-status hidden"></div>
 
-    <div class="layout">
-      <section class="catalog-section">
-        <div class="section-header">
-          <h2>Repository Catalog <span id="repo-count" class="count-pill">0</span></h2>
-        </div>
-        <div id="repo-grid" class="repo-grid"></div>
-      </section>
-
-      <aside class="shortlist-section">
-        <div class="card sticky-panel">
-          <h2>Your Stack Shortlist <span id="shortlist-count" class="count-pill">0</span></h2>
-          <div id="alerts-box" class="alerts-box"></div>
-          <ul id="shortlist-items" class="shortlist-items"></ul>
-          <div class="export-actions">
-            <button id="copy-clone-btn" class="btn btn-primary">Copy Git Clone Script</button>
-            <button id="download-json-btn" class="btn btn-secondary">Export JSON</button>
+          <div id="downloads-panel" class="downloads-panel hidden">
+            <h3>Downloads</h3>
+            <ul id="downloads-list" class="downloads-list"></ul>
           </div>
         </div>
-      </aside>
-    </div>
+
+        <aside class="card studio-side">
+          <h2>Quick-Launch Tools</h2>
+          <p class="muted-text">Run your PipeWire DSP, audio-reactive spectrum, and WebGL synths alongside playback.</p>
+          <div class="tool-buttons">
+            <button class="btn tool-launch" data-tool="easyeffects">Launch EasyEffects DSP</button>
+            <button class="btn tool-launch" data-tool="cava">Launch cava Audio Spectrum</button>
+            <button class="btn tool-launch" data-tool="qpwgraph">Launch qpwgraph Patchbay</button>
+            <button class="btn tool-launch" data-tool="hydra">Open Hydra WebGL Synth</button>
+            <button class="btn btn-ghost tool-launch" data-tool="downloads_dir">Open Downloads Folder</button>
+          </div>
+
+          <div class="hw-summary">
+            <h3>Detected Laptop Profile</h3>
+            <ul id="hw-list" class="hw-list"></ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: LAPTOP SUITABILITY -->
+    <section id="tab-suitability" class="tab-panel">
+      <div class="card suitability-header">
+        <div>
+          <h2>44-Catalog Laptop Suitability Report</h2>
+          <p class="muted-text">Every repository from the catalog evaluated against your detected GPU, display server, OS, and kernel.</p>
+        </div>
+        <div id="suitability-stats" class="suitability-stats"></div>
+      </div>
+      <div id="suitability-grid" class="repo-grid"></div>
+    </section>
+
+    <!-- TAB 3: STACK BUILDER -->
+    <section id="tab-builder" class="tab-panel">
+      <section class="controls-panel card">
+        <div class="control-group">
+          <label for="display-select">Display Server</label>
+          <select id="display-select">
+            <option value="x11" selected>X11 (Mint Cinnamon / KDE X11)</option>
+            <option value="wayland">Wayland (Sway / Hyprland / KDE Wayland)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="gpu-select">GPU Tier</label>
+          <select id="gpu-select">
+            <option value="integrated" selected>Integrated Laptop GPU (Intel UHD / Iris)</option>
+            <option value="midrange">Mid-range Dedicated GPU</option>
+            <option value="rtx3060">NVIDIA RTX 3060+ (FP16 / Tensor Cores)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="pillar-select">Pillar Filter</label>
+          <select id="pillar-select">
+            <option value="all" selected>All 4 Pillars</option>
+            <option value="1">Pillar 1: PipeWire Audio DSP &amp; Spatial</option>
+            <option value="2">Pillar 2: Psychedelic &amp; Audio-Reactive Visuals</option>
+            <option value="3">Pillar 3: Video Shaders, Browser &amp; AI 3D</option>
+            <option value="4">Pillar 4: Reactive &amp; Ambient Lighting</option>
+          </select>
+        </div>
+
+        <div class="control-group search-group">
+          <label for="search-input">Search Repos</label>
+          <input id="search-input" type="search" placeholder="e.g. easyeffects, cava, mpv, wled..." />
+        </div>
+      </section>
+
+      <section class="blueprints-bar">
+        <span class="bar-label">Load Blueprint:</span>
+        <div id="blueprint-buttons" class="blueprint-buttons"></div>
+        <button id="clear-btn" class="btn btn-ghost">Clear Selection</button>
+      </section>
+
+      <div class="layout">
+        <section class="catalog-section">
+          <div class="section-header">
+            <h2>Repository Catalog <span id="repo-count" class="count-pill">0</span></h2>
+          </div>
+          <div id="repo-grid" class="repo-grid"></div>
+        </section>
+
+        <aside class="shortlist-section">
+          <div class="card sticky-panel">
+            <h2>Your Stack Shortlist <span id="shortlist-count" class="count-pill">0</span></h2>
+            <div id="alerts-box" class="alerts-box"></div>
+            <ul id="shortlist-items" class="shortlist-items"></ul>
+            <div class="export-actions">
+              <button id="copy-clone-btn" class="btn btn-primary">Copy Git Clone Script</button>
+              <button id="download-json-btn" class="btn btn-secondary">Export JSON</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
   </main>
 
   <script src="app.js"></script>

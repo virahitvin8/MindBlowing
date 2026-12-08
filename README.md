@@ -36,12 +36,18 @@ cd MindBlowing
 ./scripts/check-conflicts.sh
 ```
 
-## Launch the Interactive Stack Builder
+## Launch the MindBlowing Studio Desktop App
+
+Click **MindBlowing Studio** on your Desktop / App Menu, or run:
 
 ```bash
-python3 -m http.server 8080 --directory web
-# Open http://localhost:8080 in your browser
+./app/launch.sh
 ```
+
+This opens a standalone **MindBlowing Studio** window where you can:
+- **Paste any YouTube / movie URL or browse a local file**, pick an Intel-UHD-tuned **GLSL shader** (`CAS + Grain`, `ArtCNN C4F16`, `FSRCNNX`, `AMD FSR`, `Anime4K`), toggle `visualizer.lua` / `firequalizer15.lua`, and click **Play & Enhance Now** (or **Download Video** to `~/Videos/MindBlowing`).
+- **One-click launch** EasyEffects DSP, `cava` spectrum, `qpwgraph` routing, or Hydra WebGL Synth.
+- **Inspect Laptop Suitability (44 Catalogs)** evaluated against your live GPU, X11/Wayland session, and kernel.
 
 ## 7-Point Conflict-Avoidance Rules
 
