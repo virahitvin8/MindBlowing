@@ -28,3 +28,6 @@
 [submodule "repos/kasper93-mpv360"]
 	path = repos/kasper93-mpv360
 	url = https://github.com/kasper93/mpv360.git
+[submodule "repos/WesselKroos-youtube-ambilight"]
+	path = repos/WesselKroos-youtube-ambilight
+	url = https://github.com/WesselKroos/youtube-ambilight.git

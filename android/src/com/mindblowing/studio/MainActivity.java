@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        startAudioService("woofer200", null, 160);
+        startAudioService("woofer200", null, 160, null);
 
         webView = new WebView(this);
         WebSettings ws = webView.getSettings();
@@ -51,12 +51,13 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/index.html");
     }
 
-    private void startAudioService(String audioMode, String videoMode, Integer boostPct) {
+    private void startAudioService(String audioMode, String videoMode, Integer boostPct, Boolean glowOn) {
         Intent svc = new Intent(this, MindBlowingAudioService.class);
         svc.setAction(MindBlowingAudioService.ACTION_APPLY_MODE);
         if (audioMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_MODE, audioMode);
         if (videoMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_VIDEO, videoMode);
         if (boostPct != null) svc.putExtra(MindBlowingAudioService.EXTRA_BOOST, boostPct);
+        if (glowOn != null) svc.putExtra(MindBlowingAudioService.EXTRA_GLOW, glowOn);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
@@ -165,13 +166,13 @@ public class MainActivity extends Activity {
     public class AudioFXBridge {
         @JavascriptInterface
         public String applyPreset(String mode) {
-            startAudioService(mode, null, null);
+            startAudioService(mode, null, null, null);
             return "Audio: " + mode.toUpperCase() + " (" + MindBlowingAudioService.getBoostPercent() + "%) | Video: " + MindBlowingAudioService.getActiveVideo().toUpperCase();
         }
 
         @JavascriptInterface
         public String setBoostPercent(int pct) {
-            startAudioService(null, null, pct);
+            startAudioService(null, null, pct, null);
             return "Volume & Woofer Boost: " + pct + "% (Anti-Clipping Limiter Active)";
         }
 
@@ -184,8 +185,24 @@ public class MainActivity extends Activity {
                 });
                 return "Grant 'Display over other apps' permission, then tap Video Mode again.";
             }
-            startAudioService(null, video, null);
+            startAudioService(null, video, null, null);
             return "Audio: " + MindBlowingAudioService.getActiveMode().toUpperCase() + " (" + MindBlowingAudioService.getBoostPercent() + "%) | Video: " + video.toUpperCase();
+        }
+
+        @JavascriptInterface
+        public String setGlowScreen(boolean enabled) {
+            if (enabled && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Allow 'Display over other apps' for Glow Screen border", Toast.LENGTH_LONG).show();
+                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                });
+                return "Grant 'Display over other apps' permission, then toggle Glow Screen ON.";
+            }
+            if (enabled && Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 101));
+            }
+            startAudioService(null, null, null, enabled);
+            return enabled ? "RGB / Full-Color Glow Screen ON (reacts to music across YouTube & all apps)" : "Glow Screen OFF";
         }
 
         @JavascriptInterface

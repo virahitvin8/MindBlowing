@@ -19,6 +19,7 @@ import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
+import android.media.audiofx.Visualizer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -33,12 +34,14 @@ public class MindBlowingAudioService extends Service {
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_VIDEO = "video";
     public static final String EXTRA_BOOST = "boost";
+    public static final String EXTRA_GLOW = "glow";
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
     private static String activeMode = "woofer200";
     private static String activeVideo = "normal";
     private static int boostPercent = 160;
+    private static boolean glowEnabled = false;
     private static boolean running = false;
 
     private Equalizer equalizer;
@@ -47,19 +50,21 @@ public class MindBlowingAudioService extends Service {
     private LoudnessEnhancer loudness;
     private DynamicsProcessing dynamics;
     private PresetReverb reverb;
+    private Visualizer audioVisualizer;
 
     private WindowManager windowManager;
     private VideoOverlayView overlayView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private float huePhase = 0f;
+    private float audioEnergy = 0.3f;
 
     private final Runnable animRunnable = new Runnable() {
         @Override
         public void run() {
-            if (overlayView != null && "psychedelic".equals(activeVideo)) {
-                huePhase = (huePhase + 2.5f) % 360f;
+            if (overlayView != null && ("psychedelic".equals(activeVideo) || glowEnabled)) {
+                huePhase = (huePhase + 2.2f + audioEnergy * 5.0f) % 360f;
                 overlayView.invalidate();
-                handler.postDelayed(this, 50);
+                handler.postDelayed(this, 40);
             }
         }
     };
@@ -67,6 +72,7 @@ public class MindBlowingAudioService extends Service {
     public static String getActiveMode() { return activeMode; }
     public static String getActiveVideo() { return activeVideo; }
     public static int getBoostPercent() { return boostPercent; }
+    public static boolean isGlowEnabled() { return glowEnabled; }
     public static boolean isRunning() { return running; }
 
     @Override
@@ -118,6 +124,9 @@ public class MindBlowingAudioService extends Service {
             if (mode != null && !mode.isEmpty()) applyPreset(mode);
             String video = intent.getStringExtra(EXTRA_VIDEO);
             if (video != null && !video.isEmpty()) applyVideoMode(video);
+            if (intent.hasExtra(EXTRA_GLOW)) {
+                applyGlowMode(intent.getBooleanExtra(EXTRA_GLOW, false));
+            }
         }
         return START_STICKY;
     }
@@ -192,8 +201,49 @@ public class MindBlowingAudioService extends Service {
 
     private void applyVideoMode(String video) {
         activeVideo = video;
+        refreshOverlayState();
+    }
+
+    private void applyGlowMode(boolean enabled) {
+        glowEnabled = enabled;
+        if (enabled) startVisualizer();
+        else stopVisualizer();
+        refreshOverlayState();
+    }
+
+    private void startVisualizer() {
+        if (audioVisualizer != null) return;
+        try {
+            audioVisualizer = new Visualizer(0);
+            audioVisualizer.setCaptureSize(Visualizer.getCaptureSizeRange()[0]);
+            audioVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                @Override
+                public void onWaveFormDataCapture(Visualizer v, byte[] wave, int rate) {
+                    long sum = 0;
+                    for (byte b : wave) {
+                        int s = (b & 0xFF) - 128;
+                        sum += s * s;
+                    }
+                    float rms = (float) Math.sqrt(sum / (double) Math.max(1, wave.length)) / 128.0f;
+                    audioEnergy = audioEnergy * 0.6f + Math.min(1.0f, Math.max(0.2f, rms * 3.5f)) * 0.4f;
+                }
+                @Override
+                public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {}
+            }, Visualizer.getMaxCaptureRate() / 2, true, false);
+            audioVisualizer.setEnabled(true);
+        } catch (Throwable ignored) {}
+    }
+
+    private void stopVisualizer() {
+        if (audioVisualizer != null) {
+            try { audioVisualizer.setEnabled(false); audioVisualizer.release(); } catch (Throwable ignored) {}
+            audioVisualizer = null;
+        }
+    }
+
+    private void refreshOverlayState() {
         handler.removeCallbacks(animRunnable);
-        if ("normal".equals(video)) {
+        if ("normal".equals(activeVideo) && !glowEnabled) {
             removeOverlay();
             updateNotification();
             return;
@@ -204,7 +254,7 @@ public class MindBlowingAudioService extends Service {
         }
         ensureOverlay();
         if (overlayView != null) overlayView.invalidate();
-        if ("psychedelic".equals(video)) handler.post(animRunnable);
+        if ("psychedelic".equals(activeVideo) || glowEnabled) handler.post(animRunnable);
         updateNotification();
     }
 
@@ -262,6 +312,27 @@ public class MindBlowingAudioService extends Service {
                 paint.setColor(Color.argb(26, 120, 210, 255));
                 canvas.drawRect(0, 0, w, h, paint);
             }
+
+            // Full-Color Audio-Reactive Border Glow (transparent center for YouTube/VLC)
+            if (glowEnabled) {
+                float t = 18f + audioEnergy * 28f;
+                int a = (int) (145 + audioEnergy * 100);
+                int c1 = Color.HSVToColor(a, new float[]{huePhase, 1.0f, 1.0f});
+                int c2 = Color.HSVToColor(a, new float[]{(huePhase + 120f) % 360f, 1.0f, 1.0f});
+                int c3 = Color.HSVToColor(a, new float[]{(huePhase + 240f) % 360f, 1.0f, 1.0f});
+
+                paint.setShader(new LinearGradient(0, 0, w, t, new int[]{c1, c2, c3}, null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, t, paint);
+
+                paint.setShader(new LinearGradient(w, h, 0, h - t, new int[]{c1, c3, c2}, null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, h - t, w, h, paint);
+
+                paint.setShader(new LinearGradient(0, 0, t, h, new int[]{c1, c2}, null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, t, t, h - t, paint);
+
+                paint.setShader(new LinearGradient(w, h, w - t, 0, new int[]{c3, c1}, null, Shader.TileMode.CLAMP));
+                canvas.drawRect(w - t, t, w, h - t, paint);
+            }
         }
     }
 
@@ -317,6 +388,7 @@ public class MindBlowingAudioService extends Service {
     public void onDestroy() {
         running = false;
         handler.removeCallbacks(animRunnable);
+        stopVisualizer();
         removeOverlay();
         if (equalizer != null) equalizer.release();
         if (bassBoost != null) bassBoost.release();

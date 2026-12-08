@@ -213,6 +213,21 @@ function bindStudio() {
     });
   });
 
+  let glowOn = false;
+  const glowBtn = document.getElementById("glow-screen-btn");
+  glowBtn.addEventListener("click", async () => {
+    glowOn = !glowOn;
+    const res = await fetch("/api/glow-screen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: glowOn })
+    });
+    const data = await res.json();
+    glowBtn.classList.toggle("active", glowOn);
+    glowBtn.textContent = glowOn ? "RGB / Full-Color Glow Screen: ON" : "RGB / Full-Color Glow Screen: OFF";
+    showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+  });
+
   document.querySelectorAll(".video-mode-btn").forEach((chip) => {
     chip.addEventListener("click", async () => {
       document.querySelectorAll(".video-mode-btn").forEach((c) => c.classList.remove("active"));

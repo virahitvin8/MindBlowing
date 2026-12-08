@@ -63,7 +63,7 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.8.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v1.9.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -95,8 +95,9 @@
   </div>
 
   <div class="card">
-    <h2>2. System-Wide Video Modes</h2>
-    <p class="sub">Overlays live over YouTube, Chrome, VLC, and all apps.</p>
+    <h2>2. System-Wide Video Modes &amp; Glow Screen</h2>
+    <p class="sub">Glow Screen wraps all 4 edges in music-reactive RGB/all-color light while YouTube plays in the middle.</p>
+    <button id="glow-btn" class="chip" style="width:100%;margin-bottom:8px;border-color:var(--accent3);text-align:center;">RGB / Full-Color Glow Screen: OFF</button>
     <div class="mode-grid" id="video-chips">
       <button class="chip" data-video="psychedelic">Psychedelic Hue<small>Animated rainbow pulse</small></button>
       <button class="chip" data-video="neon">Neon Glow<small>Cyan-magenta studio tint</small></button>
@@ -175,6 +176,15 @@
         statusEl.textContent = window.AndroidAudioFX.stopEngine();
         document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
       }
+    });
+
+    let glowOn = false;
+    const glowBtn = document.getElementById("glow-btn");
+    glowBtn.addEventListener("click", () => {
+      glowOn = !glowOn;
+      glowBtn.classList.toggle("active", glowOn);
+      glowBtn.textContent = glowOn ? "RGB / Full-Color Glow Screen: ON" : "RGB / Full-Color Glow Screen: OFF";
+      if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setGlowScreen(glowOn);
     });
 
     document.getElementById("update-btn").addEventListener("click", () => {

@@ -36,6 +36,7 @@ JOBS_LOCK = threading.Lock()
 VIDEO_MODE_STOP = threading.Event()
 ACTIVE_VIDEO_MODE = "normal"
 ACTIVE_AUDIO_MODE = "LoudnessCrystalEqualizer"
+GLOW_PROC = None
 
 
 def build_shader_presets() -> dict[str, list[str]]:
@@ -449,9 +450,37 @@ def set_system_volume(percent: int) -> dict:
     return {"ok": False, "error": proc.stderr.strip() or "Failed to set volume."}
 
 
+def toggle_glow_screen(enabled: bool) -> dict:
+    global GLOW_PROC
+    if GLOW_PROC is not None:
+        try:
+            GLOW_PROC.terminate()
+            GLOW_PROC.wait(timeout=1.5)
+        except Exception:
+            pass
+        GLOW_PROC = None
+
+    if enabled:
+        py = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
+        script = ROOT_DIR / "app" / "glow_border.py"
+        if not script.exists():
+            return {"ok": False, "error": "glow_border.py not found."}
+        GLOW_PROC = subprocess.Popen([py, str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "enabled": True, "message": "RGB / Full-Color Glow Screen ON (reacts to music across YouTube, Chrome & VLC)"}
+
+    return {"ok": True, "enabled": False, "message": "Glow Screen OFF"}
+
+
 def stop_background_engine():
+    global GLOW_PROC
     VIDEO_MODE_STOP.set()
     set_xrandr_gamma("1.0:1.0:1.0", "1.0")
+    if GLOW_PROC is not None:
+        try:
+            GLOW_PROC.terminate()
+        except Exception:
+            pass
+        GLOW_PROC = None
     if shutil.which("pactl"):
         subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if shutil.which("easyeffects"):
@@ -540,6 +569,10 @@ def launch_tool(tool: str) -> dict:
         ext_dir = ROOT_DIR / "repos" / "ArthurTent-ShaderAmp"
         subprocess.Popen(["xdg-open", str(ext_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True, "message": f"Load unpacked Chrome/Firefox extension from: {ext_dir}"}
+    if tool == "ambilight":
+        ext_dir = ROOT_DIR / "repos" / "WesselKroos-youtube-ambilight"
+        subprocess.Popen(["xdg-open", str(ext_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "message": f"Load unpacked YouTube Ambilight extension from: {ext_dir}"}
     if tool == "downloads_dir":
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
         subprocess.Popen(["xdg-open", str(DOWNLOAD_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -652,6 +685,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(apply_easyeffects_preset(payload.get("preset", "")))
         if parsed.path == "/api/apply-video-mode":
             return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
+        if parsed.path == "/api/glow-screen":
+            return self._send_json(toggle_glow_screen(bool(payload.get("enabled", False))))
         if parsed.path == "/api/set-volume":
             return self._send_json(set_system_volume(int(payload.get("percent", 100))))
         if parsed.path == "/api/accounts/add":
