@@ -229,18 +229,31 @@ def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: b
 def apply_easyeffects_preset(preset_name: str) -> dict:
     if not preset_name:
         return {"ok": False, "error": "No preset specified."}
+    if preset_name == "__bypass__":
+        if shutil.which("easyeffects"):
+            subprocess.Popen(["easyeffects", "-b", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"ok": True, "message": "Bypassed system-wide audio enhancement."}
+        if shutil.which("flatpak"):
+            subprocess.Popen(["flatpak", "run", "com.github.wwmm.easyeffects", "-b", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"ok": True, "message": "Bypassed system-wide audio enhancement."}
     if shutil.which("easyeffects"):
+        subprocess.Popen(["easyeffects", "--gapplication-service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(["easyeffects", "-b", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         subprocess.Popen(["easyeffects", "-l", preset_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return {"ok": True, "message": f"Applied EasyEffects preset: {preset_name}"}
+        return {"ok": True, "message": f"Background PipeWire Audio Active: {preset_name} (enhancing Chrome, YouTube, VLC & Bluetooth)"}
     if shutil.which("flatpak"):
-        subprocess.Popen(
-            ["flatpak", "run", "com.github.wwmm.easyeffects", "-l", preset_name],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        return {"ok": True, "message": f"Applied EasyEffects preset: {preset_name}"}
+        subprocess.Popen(["flatpak", "run", "com.github.wwmm.easyeffects", "--gapplication-service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(["flatpak", "run", "com.github.wwmm.easyeffects", "-b", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(["flatpak", "run", "com.github.wwmm.easyeffects", "-l", preset_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "message": f"Background PipeWire Audio Active: {preset_name} (enhancing Chrome, YouTube, VLC & Bluetooth)"}
     return {"ok": False, "error": "EasyEffects is not installed."}
+
+
+def stop_background_engine():
+    if shutil.which("easyeffects"):
+        subprocess.run(["easyeffects", "-q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif shutil.which("flatpak"):
+        subprocess.run(["flatpak", "run", "com.github.wwmm.easyeffects", "-q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def start_download(url: str) -> dict:
@@ -437,6 +450,10 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(launch_tool(payload.get("tool", "")))
         if parsed.path == "/api/self-update":
             return self._send_json(perform_self_update())
+        if parsed.path == "/api/stop-engine":
+            stop_background_engine()
+            threading.Timer(0.3, lambda: os._exit(0)).start()
+            return self._send_json({"ok": True, "message": "Stopped background PipeWire engine."})
         return self._send_json({"ok": False, "error": "Not found"}, status=404)
 
 
@@ -460,7 +477,9 @@ def main():
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
     print(f"MindBlowing Studio v{APP_VERSION} running at {url}", flush=True)
 
+    # Auto-start PipeWire background audio enhancement unless --no-browser (test mode)
     if not args.no_browser:
+        apply_easyeffects_preset("LoudnessCrystalEqualizer")
         if shutil.which("google-chrome"):
             subprocess.Popen(["google-chrome", f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         else:
@@ -471,6 +490,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if not args.no_browser:
+            stop_background_engine()
         httpd.server_close()
 
 

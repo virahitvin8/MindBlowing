@@ -12,233 +12,76 @@
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 12px;
+      margin: 0; padding: 14px;
       font-family: system-ui, -apple-system, sans-serif;
       background: radial-gradient(circle at top right, #1b1136, var(--bg) 55%);
       color: var(--text);
     }
-    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
     h1 {
-      margin: 0; font-size: 1.35rem;
+      margin: 0; font-size: 1.4rem;
       background: linear-gradient(90deg, var(--accent), var(--accent3));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
     .badge {
-      font-size: 0.72rem; padding: 5px 10px; border-radius: 999px;
+      font-size: 0.74rem; padding: 6px 10px; border-radius: 999px;
       background: rgba(155, 93, 229, 0.2); border: 1px solid rgba(155, 93, 229, 0.5);
       color: #e9d5ff; cursor: pointer;
     }
     .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 12px; margin-bottom: 12px;
+      border-radius: 12px; padding: 14px; margin-bottom: 12px;
     }
-    .card h2 { margin: 0 0 8px; font-size: 1rem; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    input[type="text"] {
-      flex: 1; min-width: 180px; padding: 10px; border-radius: 8px;
-      background: var(--surface2); color: var(--text); border: 1px solid var(--border);
-    }
-    .btn {
-      padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); font-weight: 600; font-size: 0.85rem;
-    }
-    .btn-primary { background: linear-gradient(135deg, var(--accent2), var(--accent3)); border-color: transparent; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .card h2 { margin: 0 0 6px; font-size: 1.05rem; }
+    .sub { margin: 0 0 12px; font-size: 0.84rem; color: var(--muted); }
+    .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .chip {
-      padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); font-size: 0.8rem; font-weight: 600;
+      padding: 12px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 0.85rem; font-weight: 600;
+      text-align: left; cursor: pointer;
     }
-    .chip.active { border-color: var(--accent); background: rgba(0, 245, 212, 0.16); color: var(--accent); }
-    .stage {
-      position: relative; width: 100%; aspect-ratio: 16 / 9;
-      background: #000; border-radius: 10px; overflow: hidden; margin-bottom: 10px;
-      border: 1px solid var(--border);
+    .chip small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .chip.active { border-color: var(--accent); background: rgba(0, 245, 212, 0.14); color: var(--accent); }
+    .status-pill {
+      padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12);
+      border: 1px solid #10b981; color: #a7f3d0; font-size: 0.85rem; margin-bottom: 12px;
     }
-    canvas, iframe { width: 100%; height: 100%; display: block; border: 0; }
-    #spec-canvas { height: 76px; width: 100%; background: #07090f; border-radius: 8px; border: 1px solid var(--border); }
-    #status { font-size: 0.82rem; color: var(--accent); margin-top: 6px; }
-    .hidden { display: none !important; }
+    .btn-stop {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
+      background: rgba(239, 68, 68, 0.14); color: #fecaca; font-weight: 700; font-size: 0.9rem;
+    }
   </style>
 </head>
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.4.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v1.5.0 • Check Updates</button>
+  </div>
+
+  <div id="status" class="status-pill">
+    Background Audio Engine Active: CLEAR (enhancing YouTube, Chrome, Spotify &amp; Bluetooth)
   </div>
 
   <div class="card">
-    <div class="row">
-      <input id="yt-url" type="text" placeholder="Paste YouTube URL or pick a local video..." />
-      <button id="yt-play" class="btn btn-primary">Play URL</button>
-      <label class="btn" for="file-input">Open Video</label>
-      <input id="file-input" type="file" accept="video/*,audio/*" class="hidden" />
-    </div>
-
-    <div class="stage">
-      <canvas id="gl-canvas"></canvas>
-      <iframe id="yt-frame" class="hidden" allowfullscreen allow="autoplay; encrypted-media"></iframe>
-    </div>
-    <video id="src-video" class="hidden" playsinline controls loop></video>
-    <div id="status">Pick a local video for real-time WebGL2 shaders, or paste a YouTube URL.</div>
-  </div>
-
-  <div class="card">
-    <h2>1. Psychedelic &amp; 3D Video Shaders</h2>
-    <div class="chips" id="shader-chips">
-      <button class="chip active" data-mode="0">Psychedelic Wave</button>
-      <button class="chip" data-mode="1">6-Fold Kaleidoscope</button>
-      <button class="chip" data-mode="2">Neon VHS Glow</button>
-      <button class="chip" data-mode="3">3D Red/Cyan Anaglyph</button>
-      <button class="chip" data-mode="4">Vivid Crisp</button>
-      <button class="chip" data-mode="5">Raw / Clear</button>
+    <h2>System-Wide Audio Modes</h2>
+    <p class="sub">Runs in the background across YouTube, Chrome, VLC, and all apps until you stop or close MindBlowing Studio.</p>
+    <div class="mode-grid" id="fx-chips">
+      <button class="chip active" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
+      <button class="chip" data-fx="deep">Deep Audio<small>Sub-bass warmth &amp; depth</small></button>
+      <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
+      <button class="chip" data-fx="spatial">3D Spatial<small>Wide virtual surround stage</small></button>
+      <button class="chip" data-fx="vocal">Vocal / Podcast<small>Midrange clarity boost</small></button>
+      <button class="chip" data-fx="club">Psychedelic Club<small>V-curve bass + sparkle</small></button>
+      <button class="chip" data-fx="loudness">Max Loudness<small>Dynamic gain boost</small></button>
+      <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
 
-  <div class="card">
-    <h2>2. Audio Enhancement (Bluetooth &amp; Speaker)</h2>
-    <div class="chips" id="fx-chips">
-      <button class="chip" data-fx="crystal">Crystal EQ + Spatial</button>
-      <button class="chip" data-fx="bass">Heavy Bass Boost</button>
-      <button class="chip" data-fx="surround">3D Virtual Surround</button>
-      <button class="chip" data-fx="flat">Flat</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="row" style="justify-content: space-between; align-items: center;">
-      <h2 style="margin:0;">3. Live Audio Spectrum</h2>
-      <button id="mic-btn" class="btn">Start Audio Visualizer</button>
-    </div>
-    <canvas id="spec-canvas"></canvas>
-  </div>
+  <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
 
   <script>
-    const VERSION = "1.4.0";
-    let shaderMode = 0;
-    const video = document.getElementById("src-video");
-    const canvas = document.getElementById("gl-canvas");
-    const ytFrame = document.getElementById("yt-frame");
+    const VERSION = "1.5.0";
     const statusEl = document.getElementById("status");
-
-    // WebGL2 Real-Time Video Shader Pipeline
-    const gl = canvas.getContext("webgl2");
-    let program, tex, uTime, uMode;
-    if (gl) {
-      const vs = `#version 300 es
-        in vec2 aPos; out vec2 vUv;
-        void main() { vUv = aPos * 0.5 + 0.5; vUv.y = 1.0 - vUv.y; gl_Position = vec4(aPos, 0.0, 1.0); }`;
-      const fs = `#version 300 es
-        precision mediump float;
-        in vec2 vUv; out vec4 fragColor;
-        uniform sampler2D uTex; uniform float uTime; uniform int uMode;
-        void main() {
-          vec2 uv = vUv;
-          if (uMode == 0) {
-            vec2 off = vec2(sin(uv.y * 12.0 + uTime * 2.0) * 0.005, cos(uv.x * 10.0 + uTime * 1.5) * 0.005);
-            float r = texture(uTex, clamp(uv + off + vec2(0.004 * sin(uTime), 0.0), 0.0, 1.0)).r;
-            float g = texture(uTex, clamp(uv + off, 0.0, 1.0)).g;
-            float b = texture(uTex, clamp(uv + off - vec2(0.004 * cos(uTime), 0.0), 0.0, 1.0)).b;
-            vec3 tint = 0.5 + 0.5 * cos(uTime + uv.xyx * 3.0 + vec3(0.0, 2.0, 4.0));
-            fragColor = vec4(mix(vec3(r,g,b), vec3(r,g,b) * (0.75 + 0.5 * tint), 0.45), 1.0);
-          } else if (uMode == 1) {
-            vec2 p = uv - 0.5; float r = length(p); float a = atan(p.y, p.x) + uTime * 0.4;
-            float seg = 3.14159265 / 3.0; a = abs(mod(a, seg) - seg * 0.5);
-            vec2 kuv = clamp(vec2(cos(a), sin(a)) * r + 0.5, 0.0, 1.0);
-            fragColor = texture(uTex, kuv);
-          } else if (uMode == 2) {
-            float wob = sin(uv.y * 40.0 + uTime * 5.0) * 0.002;
-            float r = texture(uTex, clamp(vec2(uv.x + wob + 0.005, uv.y), 0.0, 1.0)).r;
-            float g = texture(uTex, clamp(vec2(uv.x + wob, uv.y), 0.0, 1.0)).g;
-            float b = texture(uTex, clamp(vec2(uv.x + wob - 0.005, uv.y), 0.0, 1.0)).b;
-            vec3 col = vec3(r,g,b) * (0.92 + 0.08 * sin(uv.y * 360.0 + uTime * 2.0));
-            fragColor = vec4(col, 1.0);
-          } else if (uMode == 3) {
-            float l = dot(texture(uTex, clamp(vec2(uv.x - 0.006, uv.y), 0.0, 1.0)).rgb, vec3(0.299,0.587,0.114));
-            vec3 rc = texture(uTex, clamp(vec2(uv.x + 0.006, uv.y), 0.0, 1.0)).rgb;
-            fragColor = vec4(l, rc.g, rc.b, 1.0);
-          } else if (uMode == 4) {
-            vec3 c = texture(uTex, uv).rgb;
-            float lum = dot(c, vec3(0.299,0.587,0.114));
-            fragColor = vec4(clamp(mix(vec3(lum), c, 1.35), 0.0, 1.0), 1.0);
-          } else {
-            fragColor = texture(uTex, uv);
-          }
-        }`;
-      const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
-      program = gl.createProgram();
-      gl.attachShader(program, compile(gl.VERTEX_SHADER, vs));
-      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fs));
-      gl.linkProgram(program);
-      gl.useProgram(program);
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(program, "aPos");
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      uTime = gl.getUniformLocation(program, "uTime");
-      uMode = gl.getUniformLocation(program, "uMode");
-    }
-
-    function renderLoop(t) {
-      if (gl && !video.paused && video.readyState >= 2) {
-        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-          canvas.width = video.videoWidth || 640;
-          canvas.height = video.videoHeight || 360;
-          gl.viewport(0, 0, canvas.width, canvas.height);
-        }
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-        gl.uniform1f(uTime, t * 0.001);
-        gl.uniform1i(uMode, shaderMode);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      }
-      requestAnimationFrame(renderLoop);
-    }
-    requestAnimationFrame(renderLoop);
-
-    document.getElementById("file-input").addEventListener("change", (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      ytFrame.classList.add("hidden");
-      canvas.classList.remove("hidden");
-      video.src = URL.createObjectURL(f);
-      video.play();
-      statusEl.textContent = `Playing with WebGL2 shader: ${f.name}`;
-    });
-
-    function extractYtId(url) {
-      const m = url.match(/(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/);
-      return m ? m[1] : null;
-    }
-
-    document.getElementById("yt-play").addEventListener("click", () => {
-      const url = document.getElementById("yt-url").value.trim();
-      const id = extractYtId(url);
-      if (id) {
-        video.pause();
-        canvas.classList.add("hidden");
-        ytFrame.classList.remove("hidden");
-        ytFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1`;
-        statusEl.textContent = "Playing YouTube stream (tap Start Audio Visualizer below for live Bluetooth spectrum).";
-      } else if (url) {
-        if (window.AndroidAudioFX) window.AndroidAudioFX.openExternalUrl(url);
-      }
-    });
-
-    document.querySelectorAll("#shader-chips .chip").forEach((c) => {
-      c.addEventListener("click", () => {
-        document.querySelectorAll("#shader-chips .chip").forEach((x) => x.classList.remove("active"));
-        c.classList.add("active");
-        shaderMode = parseInt(c.dataset.mode, 10);
-        statusEl.textContent = `Switched shader: ${c.textContent}`;
-      });
-    });
 
     document.querySelectorAll("#fx-chips .chip").forEach((c) => {
       c.addEventListener("click", () => {
@@ -250,33 +93,10 @@
       });
     });
 
-    document.getElementById("mic-btn").addEventListener("click", async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const ctx = new AudioContext();
-        const src = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
-        src.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const sc = document.getElementById("spec-canvas");
-        const sctx = sc.getContext("2d");
-        function draw() {
-          analyser.getByteFrequencyData(data);
-          sctx.fillStyle = "#07090f";
-          sctx.fillRect(0, 0, sc.width, sc.height);
-          const bw = sc.width / data.length;
-          for (let i = 0; i < data.length; i++) {
-            const h = (data[i] / 255) * sc.height;
-            sctx.fillStyle = `hsl(${(i / data.length) * 320}, 90%, 60%)`;
-            sctx.fillRect(i * bw, sc.height - h, bw - 1, h);
-          }
-          requestAnimationFrame(draw);
-        }
-        draw();
-        statusEl.textContent = "Live audio spectrum active!";
-      } catch (err) {
-        statusEl.textContent = "Mic permission required for live spectrum.";
+    document.getElementById("stop-btn").addEventListener("click", () => {
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = window.AndroidAudioFX.stopEngine();
+        document.querySelectorAll("#fx-chips .chip").forEach((x) => x.classList.remove("active"));
       }
     });
 

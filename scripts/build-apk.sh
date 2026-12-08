@@ -30,7 +30,8 @@ javac --release 11 \
   -classpath "$PLATFORM_JAR" \
   -d "$BUILD_DIR/obj" \
   "$BUILD_DIR/gen/com/mindblowing/studio/R.java" \
-  "$ANDROID_DIR/src/com/mindblowing/studio/MainActivity.java"
+  "$ANDROID_DIR/src/com/mindblowing/studio/MainActivity.java" \
+  "$ANDROID_DIR/src/com/mindblowing/studio/MindBlowingAudioService.java"
 
 echo "3. Converting class files to DEX with d8..."
 "$BUILD_TOOLS/d8" \

@@ -65,6 +65,11 @@ async function triggerPlayOrSwitch(liveOnly = false) {
 }
 
 function bindStudio() {
+  document.getElementById("stop-engine-btn").addEventListener("click", async () => {
+    await fetch("/api/stop-engine", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+    showStudioStatus("Background engine stopped. You can close this window.");
+  });
+
   document.getElementById("update-btn").addEventListener("click", async () => {
     const btn = document.getElementById("update-btn");
     btn.textContent = "Updating...";
