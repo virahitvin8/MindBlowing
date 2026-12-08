@@ -58,16 +58,18 @@ public class MindBlowingAudioService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private float huePhase = 0f;
     private float wavePhase = 0f;
-    private float audioEnergy = 0.3f;
+    private float audioEnergy = 0.0f;
 
     private final Runnable animRunnable = new Runnable() {
         @Override
         public void run() {
             if (overlayView != null && ("psychedelic".equals(activeVideo) || glowEnabled)) {
-                huePhase = (huePhase + 2.2f + audioEnergy * 5.0f) % 360f;
-                wavePhase = (wavePhase + 0.08f + audioEnergy * 0.14f) % 6.283185f;
+                if (audioEnergy > 0.02f || "psychedelic".equals(activeVideo)) {
+                    huePhase = (huePhase + 1.5f + audioEnergy * 6.0f) % 360f;
+                    wavePhase = (wavePhase + 0.05f + audioEnergy * 0.22f) % 25.1327f;
+                }
                 overlayView.invalidate();
-                handler.postDelayed(this, 40);
+                handler.postDelayed(this, 33);
             }
         }
     };
@@ -247,7 +249,12 @@ public class MindBlowingAudioService extends Service {
                         sum += s * s;
                     }
                     float rms = (float) Math.sqrt(sum / (double) Math.max(1, wave.length)) / 128.0f;
-                    audioEnergy = audioEnergy * 0.6f + Math.min(1.0f, Math.max(0.2f, rms * 3.5f)) * 0.4f;
+                    float target = (rms < 0.012f) ? 0.0f : Math.min(1.0f, (rms - 0.012f) * 4.5f);
+                    if (target > audioEnergy) {
+                        audioEnergy = audioEnergy * 0.45f + target * 0.55f;
+                    } else {
+                        audioEnergy = audioEnergy * 0.85f + target * 0.15f;
+                    }
                 }
                 @Override
                 public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {}
@@ -338,75 +345,62 @@ public class MindBlowingAudioService extends Service {
                 canvas.drawRect(0, 0, w, h, paint);
             }
 
-            // Full-Color Audio-Reactive Neural / PCB Circuit-Trace Tendrils from all edges
-            if (glowEnabled) {
-                float baseReach = Math.min(w, h) * (0.045f + audioEnergy * 0.14f);
+            // Music-Gated Liquid Neon Energy Waves around all 4 edges (only visible when music plays)
+            if (glowEnabled && audioEnergy > 0.02f) {
+                float lvl = audioEnergy;
+                float maxDepth = Math.min(w, h) * (0.02f + lvl * 0.10f);
+                int baseAlpha = Math.min(245, (int) (55 + lvl * 195));
+                int steps = 36;
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
 
-                for (int i = 0; i < 32; i++) {
-                    int edge = i % 4;
-                    float pos = ((i / 4) + 0.5f) / 8.0f;
-                    float offset = i * 0.71f;
-                    float pulse = 0.55f + 0.45f * (float) Math.sin(wavePhase + offset);
-                    float reach = baseReach * pulse;
-                    if (reach < 10f) continue;
+                for (int layer = 0; layer < 2; layer++) {
+                    float freq = 3.0f + layer * 2.5f;
+                    float spd = 1.0f + layer * 0.6f;
+                    float lHue = (huePhase + layer * 100f) % 360f;
+                    int lAlpha = (layer == 0) ? baseAlpha : (int) (baseAlpha * 0.65f);
+                    float sw = (4.5f + lvl * 5.0f) * ((layer == 0) ? 1.0f : 0.7f);
 
-                    float bend = ((i % 2 == 0) ? 1f : -1f) * (0.35f + (i % 3) * 0.15f);
-                    float bdir = (i % 3 == 0) ? -1f : 1f;
+                    Path topP = new Path(), botP = new Path(), leftP = new Path(), rightP = new Path();
+                    for (int i = 0; i <= steps; i++) {
+                        float t = i / (float) steps;
+                        float env = (float) Math.sin(t * Math.PI) * 0.35f + 0.65f;
+                        float a1 = maxDepth * env * (0.5f + 0.5f * (float) Math.sin(t * 6.28318f * freq + wavePhase * spd + layer));
+                        float a2 = maxDepth * env * (0.5f + 0.5f * (float) Math.cos(t * 6.28318f * freq - wavePhase * spd + layer));
+                        if (i == 0) {
+                            topP.moveTo(t * w, a1);
+                            botP.moveTo(t * w, h - a2);
+                            leftP.moveTo(a1, t * h);
+                            rightP.moveTo(w - a2, t * h);
+                        } else {
+                            topP.lineTo(t * w, a1);
+                            botP.lineTo(t * w, h - a2);
+                            leftP.lineTo(a1, t * h);
+                            rightP.lineTo(w - a2, t * h);
+                        }
+                    }
 
-                    float sx, sy, nx, ny, tx, ty;
-                    if (edge == 0) { sx = pos * w; sy = 0f; nx = 0f; ny = 1f; tx = 1f; ty = 0f; }
-                    else if (edge == 1) { sx = w; sy = pos * h; nx = -1f; ny = 0f; tx = 0f; ty = 1f; }
-                    else if (edge == 2) { sx = pos * w; sy = h; nx = 0f; ny = -1f; tx = -1f; ty = 0f; }
-                    else { sx = 0f; sy = pos * h; nx = 1f; ny = 0f; tx = 0f; ty = -1f; }
+                    Path[] paths = new Path[]{topP, botP, leftP, rightP};
+                    float[] hues = new float[]{lHue, (lHue + 160f) % 360f, (lHue + 80f) % 360f, (lHue + 240f) % 360f};
+                    for (int p = 0; p < 4; p++) {
+                        int aura = Color.HSVToColor((int) (lAlpha * 0.22f), new float[]{hues[p], 1.0f, 1.0f});
+                        int mid = Color.HSVToColor((int) (lAlpha * 0.55f), new float[]{hues[p], 1.0f, 1.0f});
+                        int core = Color.HSVToColor(lAlpha, new float[]{hues[p], Math.max(0.4f, 1.0f - lvl * 0.4f), 1.0f});
 
-                    float p1x = sx + nx * reach * 0.35f;
-                    float p1y = sy + ny * reach * 0.35f;
-                    float p2x = p1x + (nx * 0.35f + tx * bend * 0.30f) * reach;
-                    float p2y = p1y + (ny * 0.35f + ty * bend * 0.30f) * reach;
-                    float p3x = p2x + nx * reach * 0.30f;
-                    float p3y = p2y + ny * reach * 0.30f;
+                        paint.setColor(aura);
+                        paint.setStrokeWidth(sw * 4.2f);
+                        canvas.drawPath(paths[p], paint);
 
-                    float b1x = p1x + (nx * 0.32f - tx * bdir * 0.38f) * reach;
-                    float b1y = p1y + (ny * 0.32f - ty * bdir * 0.38f) * reach;
-                    float b2x = b1x + nx * reach * 0.22f;
-                    float b2y = b1y + ny * reach * 0.22f;
+                        paint.setColor(mid);
+                        paint.setStrokeWidth(sw * 1.9f);
+                        canvas.drawPath(paths[p], paint);
 
-                    float h1 = (huePhase + i * 11f) % 360f;
-                    int alpha = Math.min(245, (int) (95 + audioEnergy * 150 * pulse));
-                    int col1 = Color.HSVToColor(alpha, new float[]{h1, 1.0f, 1.0f});
-                    int glow1 = Color.HSVToColor((int) (alpha * 0.28f), new float[]{h1, 1.0f, 1.0f});
-
-                    Path mainPath = new Path();
-                    mainPath.moveTo(sx, sy);
-                    mainPath.lineTo(p1x, p1y);
-                    mainPath.lineTo(p2x, p2y);
-                    mainPath.lineTo(p3x, p3y);
-
-                    Path branchPath = new Path();
-                    branchPath.moveTo(p1x, p1y);
-                    branchPath.lineTo(b1x, b1y);
-                    branchPath.lineTo(b2x, b2y);
-
-                    float sw = 4.5f + audioEnergy * 3.5f;
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setColor(glow1);
-                    paint.setStrokeWidth(sw * 3.2f);
-                    canvas.drawPath(mainPath, paint);
-                    canvas.drawPath(branchPath, paint);
-
-                    paint.setColor(col1);
-                    paint.setStrokeWidth(sw);
-                    canvas.drawPath(mainPath, paint);
-                    paint.setStrokeWidth(sw * 0.72f);
-                    canvas.drawPath(branchPath, paint);
-
-                    paint.setStyle(Paint.Style.FILL);
-                    canvas.drawCircle(p3x, p3y, sw * 1.35f, paint);
-                    canvas.drawCircle(b2x, b2y, sw * 1.0f, paint);
+                        paint.setColor(core);
+                        paint.setStrokeWidth(sw);
+                        canvas.drawPath(paths[p], paint);
+                    }
                 }
                 paint.setStyle(Paint.Style.FILL);
             }

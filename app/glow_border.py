@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""MindBlowing Glow Screen — Transparent-center, click-through, audio-reactive Neural/PCB circuit tendrils."""
+"""MindBlowing Glow Screen — Music-gated, audio-reactive Liquid Neon Aurora Waves around all screen edges."""
 
 import colorsys
 import math
-import random
 import shutil
 import struct
 import subprocess
@@ -20,9 +19,9 @@ class GlowBorderWindow(Gtk.Window):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.hue = 0.0
         self.phase = 0.0
-        self.audio_level = 0.25
+        self.audio_level = 0.0
+        self.peak_level = 0.0
         self._stop = False
-        self.tendrils = self._build_tendrils()
 
         self.set_title("MindBlowing Glow Screen")
         self.set_decorated(False)
@@ -47,20 +46,7 @@ class GlowBorderWindow(Gtk.Window):
         self.connect("destroy", self.on_destroy)
 
         threading.Thread(target=self._audio_loop, daemon=True).start()
-        GLib.timeout_add(33, self._tick)
-
-    def _build_tendrils(self):
-        rng = random.Random(42)
-        items = []
-        # 36 neural/PCB root tendrils distributed across all 4 edges
-        for i in range(36):
-            edge = i % 4  # 0=top, 1=right, 2=bottom, 3=left
-            pos = (i // 4 + 0.35 + rng.uniform(-0.2, 0.2)) / 9.0
-            pos = max(0.04, min(0.96, pos))
-            bend = rng.choice([-1, 1]) * rng.uniform(0.35, 0.75)
-            branch_dir = rng.choice([-1, 1])
-            items.append((edge, pos, bend, branch_dir, rng.uniform(0.0, math.tau)))
-        return items
+        GLib.timeout_add(25, self._tick)
 
     def on_realize(self, *_args):
         win = self.get_window()
@@ -90,8 +76,17 @@ class GlowBorderWindow(Gtk.Window):
                     continue
                 samples = struct.unpack(f"<{count}h", data[: count * 2])
                 rms = math.sqrt(sum(s * s for s in samples) / count) / 32768.0
-                target = min(1.0, max(0.12, rms * 5.2))
-                self.audio_level = self.audio_level * 0.62 + target * 0.38
+                # Silence gate: only react when music is actually playing
+                if rms < 0.004:
+                    target = 0.0
+                else:
+                    target = min(1.0, (rms - 0.004) * 6.5)
+                # Fast attack, smooth natural decay
+                if target > self.audio_level:
+                    self.audio_level = self.audio_level * 0.45 + target * 0.55
+                else:
+                    self.audio_level = self.audio_level * 0.86 + target * 0.14
+                self.peak_level = max(self.audio_level, self.peak_level * 0.92)
             proc.terminate()
         except Exception:
             pass
@@ -99,31 +94,38 @@ class GlowBorderWindow(Gtk.Window):
     def _tick(self):
         if self._stop:
             return False
-        self.hue = (self.hue + 0.004 + self.audio_level * 0.012) % 1.0
-        self.phase = (self.phase + 0.08 + self.audio_level * 0.14) % math.tau
+        # Move & shift colors ONLY when music is playing
+        if self.audio_level > 0.015:
+            self.hue = (self.hue + 0.002 + self.audio_level * 0.014) % 1.0
+            self.phase = (self.phase + 0.04 + self.audio_level * 0.18) % (math.tau * 4)
         self.queue_draw()
         return True
 
-    def _stroke_glow(self, cr: cairo.Context, pts, r, g, b, alpha, width):
+    def _draw_wave_edge(self, cr: cairo.Context, pts, r, g, b, alpha, width):
+        if len(pts) < 2:
+            return
         cr.new_path()
         cr.move_to(*pts[0])
         for px, py in pts[1:]:
             cr.line_to(px, py)
-        # Outer halo
-        cr.set_source_rgba(r, g, b, alpha * 0.28)
-        cr.set_line_width(width * 3.4)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
+
+        # 1. Wide soft neon aura
+        cr.set_source_rgba(r, g, b, alpha * 0.22)
+        cr.set_line_width(width * 4.5)
         cr.stroke_preserve()
-        # Bright inner core
-        cr.set_source_rgba(r, g, b, min(1.0, alpha * 0.92))
+
+        # 2. Vibrant mid-glow
+        cr.set_source_rgba(r, g, b, alpha * 0.55)
+        cr.set_line_width(width * 2.0)
+        cr.stroke_preserve()
+
+        # 3. Crisp bright core (slightly lifted toward white on loud peaks)
+        lift = self.audio_level * 0.45
+        cr.set_source_rgba(min(1.0, r + lift), min(1.0, g + lift), min(1.0, b + lift), min(1.0, alpha * 0.95))
         cr.set_line_width(width)
         cr.stroke()
-        # Glowing via/synapse node at tip
-        tx, ty = pts[-1]
-        cr.arc(tx, ty, width * 1.6, 0, math.tau)
-        cr.set_source_rgba(r, g, b, min(1.0, alpha))
-        cr.fill()
 
     def on_draw(self, _widget, cr: cairo.Context):
         alloc = self.get_allocation()
@@ -133,40 +135,57 @@ class GlowBorderWindow(Gtk.Window):
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
 
+        # Nothing drawn when music is silent/paused
+        if self.audio_level <= 0.015:
+            return
+
         cr.set_operator(cairo.OPERATOR_OVER)
-        base_reach = min(w, h) * (0.045 + self.audio_level * 0.13)
+        lvl = self.audio_level
+        max_depth = min(w, h) * (0.018 + lvl * 0.095)
+        alpha = min(0.95, 0.20 + lvl * 0.80)
+        steps = 48
 
-        for idx, (edge, pos, bend, bdir, offset) in enumerate(self.tendrils):
-            pulse = 0.55 + 0.45 * math.sin(self.phase + offset)
-            reach = base_reach * pulse
-            if reach < 8:
-                continue
+        # Draw 2 layered harmonic liquid neon waves per edge
+        for layer in range(2):
+            freq = 3.0 + layer * 2.5
+            spd = 1.0 + layer * 0.6
+            l_hue = (self.hue + layer * 0.28) % 1.0
+            r, g, b = colorsys.hsv_to_rgb(l_hue, 1.0, 1.0)
+            l_alpha = alpha * (1.0 if layer == 0 else 0.65)
+            l_width = (2.2 + lvl * 2.4) * (1.0 if layer == 0 else 0.7)
 
-            h_val = (self.hue + idx * 0.028) % 1.0
-            r, g, b = colorsys.hsv_to_rgb(h_val, 1.0, 1.0)
-            alpha = 0.35 + self.audio_level * 0.58 * pulse
+            # Top edge wave
+            top_pts = []
+            bot_pts = []
+            for i in range(steps + 1):
+                t = i / steps
+                x = t * w
+                env = math.sin(t * math.pi) * 0.35 + 0.65
+                amp1 = max_depth * env * (0.5 + 0.5 * math.sin(t * math.tau * freq + self.phase * spd + layer))
+                amp2 = max_depth * env * (0.5 + 0.5 * math.cos(t * math.tau * freq - self.phase * spd + layer))
+                top_pts.append((x, amp1))
+                bot_pts.append((x, h - amp2))
 
-            if edge == 0:  # Top -> Down
-                sx, sy, nx, ny, tx, ty = pos * w, 0.0, 0.0, 1.0, 1.0, 0.0
-            elif edge == 1:  # Right -> Left
-                sx, sy, nx, ny, tx, ty = float(w), pos * h, -1.0, 0.0, 0.0, 1.0
-            elif edge == 2:  # Bottom -> Up
-                sx, sy, nx, ny, tx, ty = pos * w, float(h), 0.0, -1.0, -1.0, 0.0
-            else:  # Left -> Right
-                sx, sy, nx, ny, tx, ty = 0.0, pos * h, 1.0, 0.0, 0.0, -1.0
+            self._draw_wave_edge(cr, top_pts, r, g, b, l_alpha, l_width)
+            r2, g2, b2 = colorsys.hsv_to_rgb((l_hue + 0.45) % 1.0, 1.0, 1.0)
+            self._draw_wave_edge(cr, bot_pts, r2, g2, b2, l_alpha, l_width)
 
-            # PCB-trace + organic root segments
-            p0 = (sx, sy)
-            p1 = (sx + nx * reach * 0.35, sy + ny * reach * 0.35)
-            p2 = (p1[0] + (nx * 0.35 + tx * bend * 0.3) * reach, p1[1] + (ny * 0.35 + ty * bend * 0.3) * reach)
-            p3 = (p2[0] + nx * reach * 0.30, p2[1] + ny * reach * 0.30)
-            self._stroke_glow(cr, [p0, p1, p2, p3], r, g, b, alpha, 2.6 + self.audio_level * 1.8)
+            # Left & Right edge waves
+            left_pts = []
+            right_pts = []
+            for i in range(steps + 1):
+                t = i / steps
+                y = t * h
+                env = math.sin(t * math.pi) * 0.35 + 0.65
+                amp1 = max_depth * env * (0.5 + 0.5 * math.sin(t * math.tau * (freq - 1.0) - self.phase * spd + layer))
+                amp2 = max_depth * env * (0.5 + 0.5 * math.cos(t * math.tau * (freq - 1.0) + self.phase * spd + layer))
+                left_pts.append((amp1, y))
+                right_pts.append((w - amp2, y))
 
-            # Secondary branching root from p1
-            b1 = (p1[0] + (nx * 0.32 - tx * bdir * 0.38) * reach, p1[1] + (ny * 0.32 - ty * bdir * 0.38) * reach)
-            b2 = (b1[0] + nx * reach * 0.22, b1[1] + ny * reach * 0.22)
-            r2, g2, b2c = colorsys.hsv_to_rgb((h_val + 0.14) % 1.0, 1.0, 1.0)
-            self._stroke_glow(cr, [p1, b1, b2], r2, g2, b2c, alpha * 0.85, 1.8 + self.audio_level * 1.2)
+            r3, g3, b3 = colorsys.hsv_to_rgb((l_hue + 0.22) % 1.0, 1.0, 1.0)
+            r4, g4, b4 = colorsys.hsv_to_rgb((l_hue + 0.68) % 1.0, 1.0, 1.0)
+            self._draw_wave_edge(cr, left_pts, r3, g3, b3, l_alpha, l_width)
+            self._draw_wave_edge(cr, right_pts, r4, g4, b4, l_alpha, l_width)
 
 
 if __name__ == "__main__":
