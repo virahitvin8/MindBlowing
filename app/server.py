@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MindBlowing Studio — Local backend for media enhancement, playback, downloads, and hardware suitability."""
+"""MindBlowing Studio — Local backend with live mpv IPC, PipeWire presets, Pillar 1-3 tools, and GitHub AppImage auto-updater."""
 
 import argparse
 import http.server
@@ -10,49 +10,70 @@ import shutil
 import socket
 import socketserver
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
-CATALOG_PATH = WEB_DIR / "catalog.json"
+VERSION_FILE = ROOT_DIR / "VERSION"
+APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "1.1.0"
+GITHUB_REPO = "virahitvin8/MindBlowing"
 DOWNLOAD_DIR = Path.home() / "Videos" / "MindBlowing"
+MPV_IPC_SOCK = "/tmp/mindblowing-mpv.sock"
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 
-SHADER_PRESETS = {
-    "youtube": [
-        "~~/shaders/CAS-scaled.glsl",
-        "~~/shaders/noise_static_luma.hook",
-    ],
-    "anime": [
-        "~~/shaders/ArtCNN_C4F16.glsl",
-    ],
-    "liveaction": [
-        "~~/shaders/FSRCNNX_x2_8-0-4-1.glsl",
-    ],
-    "fsr": [
-        "~~/shaders/FSR.glsl",
-        "~~/shaders/CAS-scaled.glsl",
-    ],
-    "anime4k_fast": [
-        "~~/shaders/Anime4K_Clamp_Highlights.glsl",
-        "~~/shaders/Anime4K_Restore_CNN_S.glsl",
-        "~~/shaders/Anime4K_Upscale_CNN_x2_S.glsl",
-    ],
-    "none": [],
-}
+
+def build_shader_presets() -> dict[str, list[str]]:
+    a4k_ultra = ROOT_DIR / "repos" / "Th-Underscore-Anime4K-Ultra"
+    ultra_list = []
+    if a4k_ultra.exists():
+        for name in ("Anime4K-Ultra_DbL.glsl", "FSR.glsl"):
+            p = a4k_ultra / name
+            if p.exists():
+                ultra_list.append(str(p))
+    if not ultra_list:
+        ultra_list = ["~~/shaders/FSR.glsl", "~~/shaders/Anime4K_Thin_Fast.glsl"]
+
+    return {
+        "youtube": ["~~/shaders/CAS-scaled.glsl", "~~/shaders/noise_static_luma.hook"],
+        "anime": ["~~/shaders/ArtCNN_C4F16.glsl"],
+        "anime_ultra": ultra_list,
+        "liveaction": ["~~/shaders/FSRCNNX_x2_8-0-4-1.glsl"],
+        "fsr": ["~~/shaders/FSR.glsl", "~~/shaders/CAS-scaled.glsl"],
+        "anime4k_fast": [
+            "~~/shaders/Anime4K_Clamp_Highlights.glsl",
+            "~~/shaders/Anime4K_Restore_CNN_S.glsl",
+            "~~/shaders/Anime4K_Upscale_CNN_x2_S.glsl",
+        ],
+        "none": [],
+    }
+
+
+def mpv_ipc_send(command: list) -> bool:
+    """Send a JSON IPC command to a running mpv instance if active."""
+    if not os.path.exists(MPV_IPC_SOCK):
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(1.0)
+            sock.connect(MPV_IPC_SOCK)
+            payload = (json.dumps({"command": command}) + "\n").encode("utf-8")
+            sock.sendall(payload)
+            return True
+    except Exception:
+        return False
 
 
 def detect_system() -> dict:
-    """Detect OS, display server, GPU, kernel, and installed MindBlowing tools."""
     session = os.environ.get("XDG_SESSION_TYPE", "unknown").lower()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "unknown")
     kernel = platform.release()
-
     gpu_info = "Unknown GPU"
     gpu_tier = "integrated"
     try:
@@ -72,10 +93,8 @@ def detect_system() -> dict:
     def has_cmd(name: str) -> bool:
         return shutil.which(name) is not None
 
-    has_easyeffects = False
-    if has_cmd("easyeffects"):
-        has_easyeffects = True
-    elif has_cmd("flatpak"):
+    has_easyeffects = has_cmd("easyeffects")
+    if not has_easyeffects and has_cmd("flatpak"):
         try:
             out = subprocess.check_output(["flatpak", "list", "--app"], text=True, stderr=subprocess.DEVNULL)
             has_easyeffects = "com.github.wwmm.easyeffects" in out
@@ -84,29 +103,32 @@ def detect_system() -> dict:
 
     ytdlp_path = shutil.which("yt-dlp") or ""
     return {
+        "version": APP_VERSION,
+        "running_appimage": bool(os.environ.get("APPIMAGE")),
+        "appimage_path": os.environ.get("APPIMAGE", ""),
         "os": platform.platform(),
         "kernel": kernel,
         "display_server": session,
         "desktop": desktop,
         "gpu_info": gpu_info,
         "gpu_tier": gpu_tier,
+        "mpv_active": mpv_ipc_send(["get_property", "pid"]),
         "tools": {
             "mpv": has_cmd("mpv"),
             "yt-dlp": bool(ytdlp_path),
-            "yt-dlp_path": ytdlp_path,
             "yt-dlp_outside_apt": bool(ytdlp_path and not ytdlp_path.startswith("/usr/bin/")),
             "easyeffects": has_easyeffects,
             "cava": has_cmd("cava"),
             "qpwgraph": has_cmd("qpwgraph"),
+            "glava": has_cmd("glava"),
+            "obs": has_cmd("obs"),
             "pipewire": has_cmd("pipewire"),
-            "flatpak": has_cmd("flatpak"),
         },
         "download_dir": str(DOWNLOAD_DIR),
     }
 
 
 def open_file_dialog() -> str:
-    """Open native Linux file picker via kdialog or zenity."""
     start_dir = str(Path.home() / "Videos")
     if shutil.which("kdialog"):
         proc = subprocess.run(
@@ -125,33 +147,71 @@ def open_file_dialog() -> str:
     return ""
 
 
-def launch_mpv(target: str, shader_key: str, use_visualizer: bool, use_eq: bool) -> dict:
-    """Launch mpv with selected GLSL shaders and Lua scripts."""
-    if not target:
-        return {"ok": False, "error": "Please enter a URL or choose a local file."}
+def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: bool, use_360: bool, live_only: bool = False) -> dict:
+    """Launch mpv or live-update the currently playing mpv instance via IPC."""
     if not shutil.which("mpv"):
         return {"ok": False, "error": "mpv is not installed."}
 
-    shaders = SHADER_PRESETS.get(shader_key, [])
-    cmd = ["mpv", "--force-window=yes", "--vo=gpu-next", "--profile=fast", "--ao=pipewire"]
-    if shaders:
-        cmd.append(f"--glsl-shaders={':'.join(shaders)}")
-    else:
-        cmd.append("--glsl-shaders=")
+    presets = build_shader_presets()
+    shaders = list(presets.get(shader_key, []))
+    if use_360:
+        mpv360_shader = ROOT_DIR / "repos" / "kasper93-mpv360" / "360.glsl"
+        if mpv360_shader.exists():
+            shaders.append(str(mpv360_shader))
+
+    # If mpv is already running, update shaders/media live!
+    if mpv_ipc_send(["get_property", "pid"]):
+        mpv_ipc_send(["set_property", "glsl-shaders", shaders])
+        mpv_ipc_send(["show-text", f"MindBlowing Shader: {shader_key}", 2000])
+        if target and not live_only:
+            mpv_ipc_send(["loadfile", target, "replace"])
+            return {"ok": True, "mode": "live-ipc", "message": f"Switched playing video & applied '{shader_key}' live."}
+        return {"ok": True, "mode": "live-ipc", "message": f"Updated active video to '{shader_key}' live!"}
+
+    if not target:
+        return {"ok": False, "error": "Please paste a YouTube/video URL or browse a local file."}
+
+    cmd = [
+        "mpv",
+        f"--input-ipc-server={MPV_IPC_SOCK}",
+        "--force-window=yes",
+        "--vo=gpu-next",
+        "--profile=fast",
+        "--ao=pipewire",
+        f"--glsl-shaders={':'.join(shaders)}",
+    ]
 
     scripts_dir = Path.home() / ".config" / "mpv" / "scripts"
     if use_visualizer and (scripts_dir / "visualizer.lua").exists():
         cmd.append(f"--script={scripts_dir / 'visualizer.lua'}")
     if use_eq and (ROOT_DIR / "repos" / "mfcc64-mpv-scripts" / "firequalizer15.lua").exists():
         cmd.append(f"--script={ROOT_DIR / 'repos' / 'mfcc64-mpv-scripts' / 'firequalizer15.lua'}")
+    if use_360 and (ROOT_DIR / "repos" / "kasper93-mpv360" / "360.lua").exists():
+        cmd.append(f"--script={ROOT_DIR / 'repos' / 'kasper93-mpv360' / '360.lua'}")
 
     cmd.append(target)
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    return {"ok": True, "command": " ".join(cmd)}
+    return {"ok": True, "mode": "launched", "message": f"Launched mpv with '{shader_key}'."}
+
+
+def apply_easyeffects_preset(preset_name: str) -> dict:
+    if not preset_name:
+        return {"ok": False, "error": "No preset specified."}
+    if shutil.which("easyeffects"):
+        subprocess.Popen(["easyeffects", "-l", preset_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "message": f"Applied EasyEffects preset: {preset_name}"}
+    if shutil.which("flatpak"):
+        subprocess.Popen(
+            ["flatpak", "run", "com.github.wwmm.easyeffects", "-l", preset_name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "message": f"Applied EasyEffects preset: {preset_name}"}
+    return {"ok": False, "error": "EasyEffects is not installed."}
 
 
 def start_download(url: str) -> dict:
-    """Download video/audio via yt-dlp into ~/Videos/MindBlowing."""
     if not url:
         return {"ok": False, "error": "No URL provided."}
     ytdlp = shutil.which("yt-dlp")
@@ -161,7 +221,7 @@ def start_download(url: str) -> dict:
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
     job_id = str(int(time.time() * 1000))
     with JOBS_LOCK:
-        DOWNLOAD_JOBS[job_id] = {"id": job_id, "url": url, "status": "downloading", "progress": "Starting...", "file": ""}
+        DOWNLOAD_JOBS[job_id] = {"id": job_id, "url": url, "status": "downloading", "progress": "Starting..."}
 
     def worker():
         cmd = [
@@ -185,10 +245,7 @@ def start_download(url: str) -> dict:
             rc = proc.wait()
             with JOBS_LOCK:
                 DOWNLOAD_JOBS[job_id]["status"] = "done" if rc == 0 else "error"
-                if rc != 0:
-                    DOWNLOAD_JOBS[job_id]["progress"] = f"Failed (exit {rc}): {last_line}"
-                else:
-                    DOWNLOAD_JOBS[job_id]["progress"] = f"Saved to {DOWNLOAD_DIR}"
+                DOWNLOAD_JOBS[job_id]["progress"] = f"Saved to {DOWNLOAD_DIR}" if rc == 0 else f"Failed ({rc}): {last_line}"
         except Exception as exc:
             with JOBS_LOCK:
                 DOWNLOAD_JOBS[job_id]["status"] = "error"
@@ -199,22 +256,13 @@ def start_download(url: str) -> dict:
 
 
 def launch_tool(tool: str) -> dict:
-    """Launch a MindBlowing companion tool."""
     if tool == "easyeffects":
-        if shutil.which("easyeffects"):
-            subprocess.Popen(["easyeffects"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return {"ok": True}
-        if shutil.which("flatpak"):
-            subprocess.Popen(["flatpak", "run", "com.github.wwmm.easyeffects"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return {"ok": True}
-        return {"ok": False, "error": "EasyEffects is not installed."}
-
+        return apply_easyeffects_preset("LoudnessCrystalEqualizer")
     if tool == "qpwgraph":
         if shutil.which("qpwgraph"):
             subprocess.Popen(["qpwgraph"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return {"ok": True}
         return {"ok": False, "error": "qpwgraph is not installed."}
-
     if tool == "cava":
         if not shutil.which("cava"):
             return {"ok": False, "error": "cava is not installed."}
@@ -222,18 +270,80 @@ def launch_tool(tool: str) -> dict:
             if shutil.which(term):
                 subprocess.Popen([term, "-e", "cava"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 return {"ok": True}
-        return {"ok": False, "error": "No terminal emulator found to launch cava."}
-
+        return {"ok": False, "error": "No terminal emulator found."}
+    if tool == "glava":
+        if shutil.which("glava"):
+            subprocess.Popen(["glava", "--desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"ok": True}
+        return {"ok": False, "error": "glava is not installed (apt/source on X11)."}
+    if tool == "obs":
+        if shutil.which("obs"):
+            subprocess.Popen(["obs"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"ok": True}
+        return {"ok": False, "error": "OBS Studio is not installed."}
     if tool == "hydra":
         subprocess.Popen(["xdg-open", "https://hydra.ojack.xyz/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True}
-
+    if tool == "butterchurn":
+        subprocess.Popen(["xdg-open", "https://butterchurnviz.com/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True}
     if tool == "downloads_dir":
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
         subprocess.Popen(["xdg-open", str(DOWNLOAD_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True}
-
     return {"ok": False, "error": f"Unknown tool: {tool}"}
+
+
+def check_github_update() -> dict:
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+    req = urllib.request.Request(url, headers={"User-Agent": "MindBlowing-Studio"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        latest_tag = data.get("tag_name", "").lstrip("v")
+        appimage_url = ""
+        for asset in data.get("assets", []):
+            if asset.get("name", "").endswith(".AppImage"):
+                appimage_url = asset.get("browser_download_url", "")
+                break
+        return {
+            "ok": True,
+            "current_version": APP_VERSION,
+            "latest_version": latest_tag,
+            "update_available": bool(latest_tag and latest_tag != APP_VERSION),
+            "appimage_url": appimage_url,
+            "release_url": data.get("html_url", ""),
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "current_version": APP_VERSION}
+
+
+def perform_self_update() -> dict:
+    info = check_github_update()
+    if not info.get("ok"):
+        return info
+
+    appimage_path = os.environ.get("APPIMAGE")
+    if appimage_path and info.get("appimage_url"):
+        try:
+            fd, tmp_path = tempfile.mkstemp(suffix=".AppImage", dir=str(Path(appimage_path).parent))
+            os.close(fd)
+            req = urllib.request.Request(info["appimage_url"], headers={"User-Agent": "MindBlowing-Studio"})
+            with urllib.request.urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
+                shutil.copyfileobj(resp, out)
+            os.chmod(tmp_path, 0o755)
+            os.replace(tmp_path, appimage_path)
+            return {"ok": True, "message": f"Updated AppImage to v{info['latest_version']}. Relaunch to apply."}
+        except Exception as exc:
+            return {"ok": False, "error": f"AppImage update failed: {exc}"}
+
+    if (ROOT_DIR / ".git").exists():
+        proc = subprocess.run(["git", "-C", str(ROOT_DIR), "pull", "--rebase", "--recurse-submodules"], capture_output=True, text=True)
+        if proc.returncode == 0:
+            return {"ok": True, "message": f"Git repo updated: {proc.stdout.strip() or 'Already up to date.'}"}
+        return {"ok": False, "error": proc.stderr.strip()}
+
+    return {"ok": False, "error": "No AppImage asset or git repo found to update."}
 
 
 class StudioHandler(http.server.SimpleHTTPRequestHandler):
@@ -263,6 +373,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/downloads":
             with JOBS_LOCK:
                 return self._send_json({"jobs": list(DOWNLOAD_JOBS.values())})
+        if parsed.path == "/api/check-update":
+            return self._send_json(check_github_update())
         return super().do_GET()
 
     def do_POST(self):
@@ -271,17 +383,24 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/browse":
             return self._send_json({"path": open_file_dialog()})
         if parsed.path == "/api/play":
-            res = launch_mpv(
-                payload.get("target", "").strip(),
-                payload.get("shader", "youtube"),
-                bool(payload.get("visualizer", False)),
-                bool(payload.get("eq", False)),
+            return self._send_json(
+                play_or_switch(
+                    payload.get("target", "").strip(),
+                    payload.get("shader", "youtube"),
+                    bool(payload.get("visualizer", False)),
+                    bool(payload.get("eq", False)),
+                    bool(payload.get("vr360", False)),
+                    bool(payload.get("live_only", False)),
+                )
             )
-            return self._send_json(res)
+        if parsed.path == "/api/apply-preset":
+            return self._send_json(apply_easyeffects_preset(payload.get("preset", "")))
         if parsed.path == "/api/download":
             return self._send_json(start_download(payload.get("url", "").strip()))
         if parsed.path == "/api/launch-tool":
             return self._send_json(launch_tool(payload.get("tool", "")))
+        if parsed.path == "/api/self-update":
+            return self._send_json(perform_self_update())
         return self._send_json({"ok": False, "error": "Not found"}, status=404)
 
 
@@ -302,9 +421,8 @@ def main():
     port = find_free_port(args.port)
     socketserver.TCPServer.allow_reuse_address = True
     httpd = socketserver.ThreadingTCPServer(("127.0.0.1", port), StudioHandler)
-    actual_port = httpd.server_address[1]
-    url = f"http://127.0.0.1:{actual_port}"
-    print(f"MindBlowing Studio running at {url}", flush=True)
+    url = f"http://127.0.0.1:{httpd.server_address[1]}"
+    print(f"MindBlowing Studio v{APP_VERSION} running at {url}", flush=True)
 
     if not args.no_browser:
         if shutil.which("google-chrome"):

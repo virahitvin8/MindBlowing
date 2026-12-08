@@ -16,3 +16,15 @@
 [submodule "repos/ArthurTent-ShaderAmp"]
 	path = repos/ArthurTent-ShaderAmp
 	url = https://github.com/ArthurTent/ShaderAmp.git
+[submodule "repos/JackHack96-EasyEffects-Presets"]
+	path = repos/JackHack96-EasyEffects-Presets
+	url = https://github.com/JackHack96/EasyEffects-Presets.git
+[submodule "repos/EvanSunde-pipewire-immersive"]
+	path = repos/EvanSunde-pipewire-immersive
+	url = https://github.com/EvanSunde/pipewire-immersive.git
+[submodule "repos/Th-Underscore-Anime4K-Ultra"]
+	path = repos/Th-Underscore-Anime4K-Ultra
+	url = https://github.com/Th-Underscore/Anime4K-Ultra.git
+[submodule "repos/kasper93-mpv360"]
+	path = repos/kasper93-mpv360
+	url = https://github.com/kasper93/mpv360.git

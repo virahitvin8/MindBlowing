@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0d14"/>
+      <stop offset="50%" stop-color="#1b1136"/>
+      <stop offset="100%" stop-color="#0d1b2a"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5d4"/>
+      <stop offset="50%" stop-color="#9b5de5"/>
+      <stop offset="100%" stop-color="#f15bb5"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00f5d4"/>
+      <stop offset="50%" stop-color="#fee440"/>
+      <stop offset="100%" stop-color="#f15bb5"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="94" fill="none" stroke="url(#ring)" stroke-width="10"/>
+  <circle cx="128" cy="128" r="72" fill="none" stroke="#00f5d4" stroke-opacity="0.35" stroke-width="3" stroke-dasharray="10 8"/>
+  <!-- Audio spectrum bars -->
+  <rect x="64" y="114" width="12" height="28" rx="6" fill="#00f5d4"/>
+  <rect x="84" y="90" width="12" height="76" rx="6" fill="#00bbf9"/>
+  <rect x="104" y="68" width="12" height="120" rx="6" fill="#9b5de5"/>
+  <rect x="124" y="54" width="12" height="148" rx="6" fill="url(#wave)"/>
+  <rect x="144" y="76" width="12" height="104" rx="6" fill="#f15bb5"/>
+  <rect x="164" y="96" width="12" height="64" rx="6" fill="#fee440"/>
+  <rect x="184" y="116" width="12" height="24" rx="6" fill="#00f5d4"/>
+  <!-- Play triangle overlay -->
+  <polygon points="116,108 116,148 152,128" fill="#ffffff" fill-opacity="0.9"/>
+</svg>

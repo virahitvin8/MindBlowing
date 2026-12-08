@@ -2,6 +2,7 @@ const state = {
   catalog: { blueprints: [], repos: [] },
   system: null,
   selected: new Set(),
+  activeShader: "youtube",
   display: "x11",
   gpu: "integrated",
   pillar: "all",
@@ -24,8 +25,9 @@ async function init() {
     document.getElementById("display-select").value = state.display;
     document.getElementById("gpu-select").value = state.gpu;
     renderHardwareProfile();
+    checkUpdatesQuietly();
   } else {
-    document.getElementById("hw-badge").textContent = "Static Preview Mode (run ./app/launch.sh for live controls)";
+    document.getElementById("hw-badge").textContent = "Static Preview (launch AppImage for live controls)";
   }
 
   loadBlueprint("blueprint-1");
@@ -51,18 +53,31 @@ function bindTabs() {
 function renderHardwareProfile() {
   const s = state.system;
   document.getElementById("hw-badge").textContent =
-    `${s.display_server.toUpperCase()} • ${s.desktop} • ${s.gpu_info}`;
+    `v${s.version} • ${s.display_server.toUpperCase()} • ${s.gpu_info}`;
 
   const items = [
     `Display: ${s.display_server} (${s.desktop})`,
     `GPU: ${s.gpu_info} [${s.gpu_tier}]`,
     `Kernel: ${s.kernel}`,
-    `mpv: ${s.tools.mpv ? "Installed" : "Missing"}`,
-    `yt-dlp: ${s.tools["yt-dlp"] ? (s.tools["yt-dlp_outside_apt"] ? "Latest (pipx)" : "apt (stale)") : "Missing"}`,
-    `EasyEffects: ${s.tools.easyeffects ? "Installed (Flatpak)" : "Missing"}`,
-    `cava / qpwgraph: ${s.tools.cava ? "cava OK" : "no cava"} / ${s.tools.qpwgraph ? "qpwgraph OK" : "no qpwgraph"}`
+    `mpv: ${s.tools.mpv ? "Ready" : "Missing"} | yt-dlp: ${s.tools["yt-dlp"] ? "Ready" : "Missing"}`,
+    `EasyEffects: ${s.tools.easyeffects ? "Ready" : "Missing"} | cava: ${s.tools.cava ? "Ready" : "Missing"}`,
+    `GLava: ${s.tools.glava ? "Ready" : "Optional"} | OBS: ${s.tools.obs ? "Ready" : "Optional"}`
   ];
   document.getElementById("hw-list").innerHTML = items.map((i) => `<li>${i}</li>`).join("");
+}
+
+async function checkUpdatesQuietly() {
+  const btn = document.getElementById("update-btn");
+  const res = await fetch("/api/check-update").catch(() => null);
+  if (!res || !res.ok) return;
+  const data = await res.json();
+  if (data.update_available) {
+    btn.textContent = `Update to v${data.latest_version} Available!`;
+    btn.style.borderColor = "#f59e0b";
+    btn.style.color = "#fcd34d";
+  } else if (data.latest_version) {
+    btn.textContent = `Up to date (v${data.current_version})`;
+  }
 }
 
 function showStudioStatus(msg) {
@@ -71,26 +86,66 @@ function showStudioStatus(msg) {
   el.classList.remove("hidden");
 }
 
+async function triggerPlayOrSwitch(liveOnly = false) {
+  const target = document.getElementById("media-target").value.trim();
+  const visualizer = document.getElementById("opt-visualizer").checked;
+  const eq = document.getElementById("opt-eq").checked;
+  const vr360 = document.getElementById("opt-360").checked;
+
+  const res = await fetch("/api/play", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target, shader: state.activeShader, visualizer, eq, vr360, live_only: liveOnly })
+  });
+  const data = await res.json();
+  if (data.ok) showStudioStatus(data.message);
+  else showStudioStatus(`Error: ${data.error}`);
+}
+
 function bindStudio() {
+  document.getElementById("update-btn").addEventListener("click", async () => {
+    const btn = document.getElementById("update-btn");
+    btn.textContent = "Updating...";
+    const res = await fetch("/api/self-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const data = await res.json();
+    showStudioStatus(data.ok ? data.message : `Update check: ${data.error}`);
+    btn.textContent = data.ok ? "Updated (Relaunch)" : "Check Updates";
+  });
+
   document.getElementById("browse-btn").addEventListener("click", async () => {
     const res = await fetch("/api/browse", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     const data = await res.json();
-    if (data.path) document.getElementById("media-target").value = data.path;
+    if (data.path) {
+      document.getElementById("media-target").value = data.path;
+      triggerPlayOrSwitch(false);
+    }
   });
 
-  document.getElementById("play-btn").addEventListener("click", async () => {
-    const target = document.getElementById("media-target").value.trim();
-    const shader = document.getElementById("shader-select").value;
-    const visualizer = document.getElementById("opt-visualizer").checked;
-    const eq = document.getElementById("opt-eq").checked;
-    const res = await fetch("/api/play", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target, shader, visualizer, eq })
+  document.getElementById("play-btn").addEventListener("click", () => triggerPlayOrSwitch(false));
+
+  // Click any shader chip -> convert & apply immediately (live on playing video or launch)
+  document.querySelectorAll("#shader-chips .mode-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll("#shader-chips .mode-chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      state.activeShader = chip.dataset.shader;
+      triggerPlayOrSwitch(true);
     });
-    const data = await res.json();
-    if (data.ok) showStudioStatus(`Launched mpv with shader "${shader}".`);
-    else showStudioStatus(`Error: ${data.error}`);
+  });
+
+  // Click any EasyEffects preset chip -> apply immediately on PipeWire
+  document.querySelectorAll(".preset-btn").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      document.querySelectorAll(".preset-btn").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      const res = await fetch("/api/apply-preset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preset: chip.dataset.preset })
+      });
+      const data = await res.json();
+      showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+    });
   });
 
   document.getElementById("download-btn").addEventListener("click", async () => {
@@ -117,8 +172,7 @@ function bindStudio() {
         body: JSON.stringify({ tool: btn.dataset.tool })
       });
       const data = await res.json();
-      if (data.ok) showStudioStatus(`Launched ${btn.dataset.tool}.`);
-      else showStudioStatus(`Error: ${data.error}`);
+      showStudioStatus(data.ok ? `Launched ${btn.dataset.tool}.` : `Error: ${data.error}`);
     });
   });
 }
@@ -130,9 +184,7 @@ async function pollDownloads() {
   const panel = document.getElementById("downloads-panel");
   const list = document.getElementById("downloads-list");
   if (data.jobs.length > 0) panel.classList.remove("hidden");
-  list.innerHTML = data.jobs
-    .map((j) => `<li><strong>[${j.status}]</strong> ${j.url} — ${j.progress}</li>`)
-    .join("");
+  list.innerHTML = data.jobs.map((j) => `<li><strong>[${j.status}]</strong> ${j.url} — ${j.progress}</li>`).join("");
   if (data.jobs.some((j) => j.status === "downloading")) {
     clearTimeout(pollTimer);
     pollTimer = setTimeout(pollDownloads, 1500);
@@ -152,9 +204,7 @@ function getCompatibilityTag(repo, disp = state.display, gpu = state.gpu) {
 function renderSuitability() {
   const disp = state.system ? state.system.display_server : state.display;
   const gpu = state.system ? state.system.gpu_tier : state.gpu;
-  let okCount = 0;
-  let warnCount = 0;
-  let errCount = 0;
+  let okCount = 0, warnCount = 0, errCount = 0;
 
   const grid = document.getElementById("suitability-grid");
   grid.innerHTML = "";
@@ -167,13 +217,8 @@ function renderSuitability() {
     const card = document.createElement("article");
     card.className = "repo-card";
     card.innerHTML = `
-      <div class="repo-top">
-        <a class="repo-title" href="${repo.url}" target="_blank" rel="noopener">${repo.id}</a>
-      </div>
-      <div class="repo-meta">
-        <span class="tag">Pillar ${repo.pillar}</span>
-        <span class="tag ${compat.cls}">${compat.label}</span>
-      </div>
+      <div class="repo-top"><a class="repo-title" href="${repo.url}" target="_blank" rel="noopener">${repo.id}</a></div>
+      <div class="repo-meta"><span class="tag">Pillar ${repo.pillar}</span><span class="tag ${compat.cls}">${compat.label}</span></div>
       <p class="repo-summary">${repo.summary}</p>
     `;
     grid.appendChild(card);
@@ -259,7 +304,6 @@ function render() {
 function renderShortlist() {
   const selectedRepos = state.catalog.repos.filter((r) => state.selected.has(r.id));
   document.getElementById("shortlist-count").textContent = String(selectedRepos.length);
-
   const list = document.getElementById("shortlist-items");
   list.innerHTML = "";
   selectedRepos.forEach((repo) => {
@@ -268,16 +312,13 @@ function renderShortlist() {
     li.querySelector("button").addEventListener("click", () => { state.selected.delete(repo.id); render(); });
     list.appendChild(li);
   });
-
   renderAlerts(selectedRepos);
 }
 
 function renderAlerts(selectedRepos) {
   const alerts = [];
   const dsps = selectedRepos.filter((r) => r.role === "pipewire-dsp");
-  if (dsps.length > 1) {
-    alerts.push({ cls: "err", text: `Multiple PipeWire DSPs selected (${dsps.map((d) => d.id).join(", ")}). Run only ONE at a time.` });
-  }
+  if (dsps.length > 1) alerts.push({ cls: "err", text: `Multiple PipeWire DSPs selected (${dsps.map((d) => d.id).join(", ")}). Run only ONE at a time.` });
   selectedRepos.forEach((r) => {
     if (r.ubuntu24 === "incompatible") alerts.push({ cls: "err", text: `${r.id} is incompatible with Ubuntu 24.04 / Mint 22.` });
     if (r.ubuntu24 === "avoid") alerts.push({ cls: "err", text: `${r.id} is legacy/choppy on PipeWire.` });

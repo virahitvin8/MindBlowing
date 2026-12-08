@@ -1,0 +1,37 @@
+name: Build & Release MindBlowing AppImage
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y rsync curl libfuse2t64
+
+      - name: Build AppImage
+        run: ./scripts/build-appimage.sh
+
+      - name: Read VERSION
+        id: ver
+        run: echo "version=$(cat VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with AppImage
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: MindBlowing Studio v${{ steps.ver.outputs.version }}
+          files: dist/MindBlowing-Studio-x86_64.AppImage
+          make_latest: true

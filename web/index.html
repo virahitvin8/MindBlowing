@@ -11,13 +11,16 @@
     <div class="hero-inner">
       <div class="hero-top">
         <div>
-          <div id="hw-badge" class="badge">Detecting laptop hardware...</div>
+          <div class="badge-row">
+            <span id="hw-badge" class="badge">Detecting laptop hardware...</span>
+            <button id="update-btn" class="badge badge-btn" title="Check GitHub Releases for updates">Check Updates</button>
+          </div>
           <h1>MindBlowing Studio</h1>
-          <p>Play &amp; enhance YouTube links or local videos with GPU shaders, PipeWire audio DSP, and real-time psychedelic visuals — tuned for your laptop.</p>
+          <p>Click any section below to convert, enhance, visualize, and play YouTube links or local videos — switch live on the same video or across new videos anytime.</p>
         </div>
         <nav class="tabs" role="tablist">
           <button class="tab-btn active" data-tab="studio">Media Studio</button>
-          <button class="tab-btn" data-tab="suitability">Laptop Suitability (44)</button>
+          <button class="tab-btn" data-tab="suitability">Laptop Suitability</button>
           <button class="tab-btn" data-tab="builder">Stack Builder</button>
         </nav>
       </div>
@@ -27,68 +30,83 @@
   <main class="container">
     <!-- TAB 1: MEDIA STUDIO -->
     <section id="tab-studio" class="tab-panel active">
-      <div class="studio-grid">
-        <div class="card studio-main">
-          <h2>Play, Enhance &amp; Visualize</h2>
-          <div class="input-row">
-            <input id="media-target" type="text" placeholder="Paste YouTube / movie URL or browse a local video/audio file..." />
-            <button id="browse-btn" class="btn btn-secondary">Browse File...</button>
+      <div class="card source-bar">
+        <div class="input-row">
+          <input id="media-target" type="text" placeholder="Paste YouTube / movie URL or browse a downloaded video/audio file..." />
+          <button id="browse-btn" class="btn btn-secondary">Browse File...</button>
+          <button id="play-btn" class="btn btn-primary">Play / Switch Video</button>
+          <button id="download-btn" class="btn">Download MP4</button>
+        </div>
+        <div id="studio-status" class="studio-status hidden"></div>
+        <div id="downloads-panel" class="downloads-panel hidden">
+          <ul id="downloads-list" class="downloads-list"></ul>
+        </div>
+      </div>
+
+      <div class="sections-grid">
+        <!-- SECTION 1: VIDEO ENHANCEMENT & SHADERS -->
+        <div class="card section-card">
+          <h2>1. Video Enhancement &amp; GLSL Shaders</h2>
+          <p class="muted-text">Click any shader to apply &amp; convert immediately (updates running video live!).</p>
+          <div class="chip-grid" id="shader-chips">
+            <button class="mode-chip active" data-shader="youtube">YouTube / Stream (CAS + Grain)</button>
+            <button class="mode-chip" data-shader="anime">Anime (ArtCNN C4F16)</button>
+            <button class="mode-chip" data-shader="anime_ultra">Anime4K-Ultra (Grain + Low GPU)</button>
+            <button class="mode-chip" data-shader="liveaction">Live-Action (FSRCNNX 8-0-4-1)</button>
+            <button class="mode-chip" data-shader="fsr">AMD FSR + CAS (Light iGPU)</button>
+            <button class="mode-chip" data-shader="anime4k_fast">Anime4K Fast (CNN S)</button>
+            <button class="mode-chip" data-shader="none">Raw / Clear Shaders</button>
           </div>
-
-          <div class="studio-options">
-            <div class="control-group">
-              <label for="shader-select">Video Enhancement Shader (Intel UHD Tuned)</label>
-              <select id="shader-select">
-                <option value="youtube" selected>YouTube / Stream Pack (CAS + Static Grain)</option>
-                <option value="anime">Anime / Stylized Music Video (ArtCNN C4F16)</option>
-                <option value="liveaction">Live-Action Upscaler (FSRCNNX 8-0-4-1)</option>
-                <option value="fsr">Lightweight AMD FSR + CAS</option>
-                <option value="anime4k_fast">Anime4K Fast (CNN S)</option>
-                <option value="none">No Shader (Raw Hardware Decode)</option>
-              </select>
-            </div>
-
-            <div class="toggles-row">
-              <label class="toggle-chip">
-                <input id="opt-visualizer" type="checkbox" checked />
-                <span>Audio-Reactive Visualizer (mpv)</span>
-              </label>
-              <label class="toggle-chip">
-                <input id="opt-eq" type="checkbox" />
-                <span>15-Band Linear EQ (mpv)</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="studio-actions">
-            <button id="play-btn" class="btn btn-primary btn-lg">Play &amp; Enhance Now</button>
-            <button id="download-btn" class="btn btn-secondary btn-lg">Download Video (1080p MP4)</button>
-          </div>
-
-          <div id="studio-status" class="studio-status hidden"></div>
-
-          <div id="downloads-panel" class="downloads-panel hidden">
-            <h3>Downloads</h3>
-            <ul id="downloads-list" class="downloads-list"></ul>
+          <div class="toggles-row">
+            <label class="toggle-chip"><input id="opt-visualizer" type="checkbox" checked /><span>mpv Visualizer</span></label>
+            <label class="toggle-chip"><input id="opt-eq" type="checkbox" /><span>15-Band EQ</span></label>
+            <label class="toggle-chip"><input id="opt-360" type="checkbox" /><span>360° / VR Mode (mpv360)</span></label>
           </div>
         </div>
 
-        <aside class="card studio-side">
-          <h2>Quick-Launch Tools</h2>
-          <p class="muted-text">Run your PipeWire DSP, audio-reactive spectrum, and WebGL synths alongside playback.</p>
-          <div class="tool-buttons">
-            <button class="btn tool-launch" data-tool="easyeffects">Launch EasyEffects DSP</button>
-            <button class="btn tool-launch" data-tool="cava">Launch cava Audio Spectrum</button>
-            <button class="btn tool-launch" data-tool="qpwgraph">Launch qpwgraph Patchbay</button>
-            <button class="btn tool-launch" data-tool="hydra">Open Hydra WebGL Synth</button>
-            <button class="btn btn-ghost tool-launch" data-tool="downloads_dir">Open Downloads Folder</button>
+        <!-- SECTION 2: AUDIO DSP & VIRTUAL SURROUND -->
+        <div class="card section-card">
+          <h2>2. Audio Enhancement &amp; Virtual Surround</h2>
+          <p class="muted-text">Click any EasyEffects 8.0+ preset or spatial profile to activate on PipeWire.</p>
+          <div class="chip-grid" id="audio-chips">
+            <button class="mode-chip preset-btn" data-preset="LoudnessCrystalEqualizer">Loudness Crystal EQ (Laptop)</button>
+            <button class="mode-chip preset-btn" data-preset="LoudnessEqualizer">Loudness Equalizer</button>
+            <button class="mode-chip preset-btn" data-preset="HeSuVi Atmos">HeSuVi Atmos (Spatial)</button>
+            <button class="mode-chip preset-btn" data-preset="HeSuVi Dolby Headphone">HeSuVi Dolby Headphone</button>
+            <button class="mode-chip preset-btn" data-preset="LibreAtmos Default">LibreAtmos Default</button>
+            <button class="mode-chip preset-btn" data-preset="Bass Boosted">Bass Boosted</button>
           </div>
+          <div class="tool-row">
+            <button class="btn btn-secondary tool-launch" data-tool="easyeffects">Open EasyEffects UI</button>
+            <button class="btn tool-launch" data-tool="qpwgraph">Open qpwgraph</button>
+          </div>
+        </div>
 
+        <!-- SECTION 3: PSYCHEDELIC & AUDIO-REACTIVE VISUALS -->
+        <div class="card section-card">
+          <h2>3. Psychedelic, Generative &amp; Wallpaper Visuals</h2>
+          <p class="muted-text">Launch real-time PipeWire or WebGL visualizers alongside any playing audio/video.</p>
+          <div class="chip-grid">
+            <button class="mode-chip tool-launch" data-tool="cava">cava Terminal Spectrum</button>
+            <button class="mode-chip tool-launch" data-tool="hydra">Hydra WebGL Kaleidoscope</button>
+            <button class="mode-chip tool-launch" data-tool="butterchurn">Butterchurn MilkDrop WebGL2</button>
+            <button class="mode-chip tool-launch" data-tool="glava">GLava X11 Desktop Wallpaper</button>
+          </div>
+        </div>
+
+        <!-- SECTION 4: OBS STUDIO & LIVE VJ MIXERS -->
+        <div class="card section-card">
+          <h2>4. OBS Studio, VJ Mixers &amp; Downloads</h2>
+          <p class="muted-text">Composite playing YouTube/mpv windows with GLSL shaders and audio-reactive filters.</p>
+          <div class="chip-grid">
+            <button class="mode-chip tool-launch" data-tool="obs">Launch OBS Studio</button>
+            <button class="mode-chip tool-launch" data-tool="downloads_dir">Open Downloaded Videos</button>
+          </div>
           <div class="hw-summary">
             <h3>Detected Laptop Profile</h3>
             <ul id="hw-list" class="hw-list"></ul>
           </div>
-        </aside>
+        </div>
       </div>
     </section>
 
@@ -96,8 +114,8 @@
     <section id="tab-suitability" class="tab-panel">
       <div class="card suitability-header">
         <div>
-          <h2>44-Catalog Laptop Suitability Report</h2>
-          <p class="muted-text">Every repository from the catalog evaluated against your detected GPU, display server, OS, and kernel.</p>
+          <h2>Catalog Laptop Suitability Report (Pillars 1–3)</h2>
+          <p class="muted-text">Hardware lighting (Pillar 4) excluded per your preference. Evaluated against your live GPU, X11/Wayland, and OS.</p>
         </div>
         <div id="suitability-stats" class="suitability-stats"></div>
       </div>
@@ -127,17 +145,16 @@
         <div class="control-group">
           <label for="pillar-select">Pillar Filter</label>
           <select id="pillar-select">
-            <option value="all" selected>All 4 Pillars</option>
+            <option value="all" selected>All Pillars (1–3)</option>
             <option value="1">Pillar 1: PipeWire Audio DSP &amp; Spatial</option>
-            <option value="2">Pillar 2: Psychedelic &amp; Audio-Reactive Visuals</option>
+            <option value="2">Pillar 2: Psychedelic, VJ &amp; OBS Visuals</option>
             <option value="3">Pillar 3: Video Shaders, Browser &amp; AI 3D</option>
-            <option value="4">Pillar 4: Reactive &amp; Ambient Lighting</option>
           </select>
         </div>
 
         <div class="control-group search-group">
           <label for="search-input">Search Repos</label>
-          <input id="search-input" type="search" placeholder="e.g. easyeffects, cava, mpv, wled..." />
+          <input id="search-input" type="search" placeholder="e.g. easyeffects, cava, mpv, obs..." />
         </div>
       </section>
 
