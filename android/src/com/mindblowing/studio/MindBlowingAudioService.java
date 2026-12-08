@@ -46,9 +46,9 @@ public class MindBlowingAudioService extends Service {
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
-    private static String activeMode = "woofer200";
+    private static String activeMode = "clear";
     private static String activeVideo = "normal";
-    private static int boostPercent = 160;
+    private static int boostPercent = 0;
     private static boolean glowEnabled = false;
     private static boolean running = false;
 
@@ -170,7 +170,7 @@ public class MindBlowingAudioService extends Service {
                 return START_NOT_STICKY;
             }
             if (intent.hasExtra(EXTRA_BOOST)) {
-                boostPercent = Math.max(100, Math.min(200, intent.getIntExtra(EXTRA_BOOST, 160)));
+                boostPercent = Math.max(0, Math.min(100, intent.getIntExtra(EXTRA_BOOST, 0)));
                 applyPreset(activeMode);
             }
             String mode = intent.getStringExtra(EXTRA_MODE);
@@ -204,89 +204,89 @@ public class MindBlowingAudioService extends Service {
             if (equalizer != null) equalizer.setEnabled(enabled);
             if (bassBoost != null) bassBoost.setEnabled(enabled);
             if (virtualizer != null) virtualizer.setEnabled(enabled);
-            if (loudness != null) loudness.setEnabled(enabled);
-            if (dynamics != null) dynamics.setEnabled(enabled);
+            if (loudness != null) loudness.setEnabled(enabled && boostPercent > 0);
+            if (dynamics != null) dynamics.setEnabled(enabled && boostPercent > 0);
             if (reverb != null) reverb.setEnabled("theater3d".equals(mode) || "hall".equals(mode));
 
-            // Safe psychoacoustic boost (max 850 mB) so low-quality speakers never crackle
-            int extraGainMb = Math.round(((boostPercent - 100) / 100.0f) * 850.0f);
+            // Volume Boost is completely separate (0% = 0 mB untouched quality, 100% = 850 mB max)
+            int extraGainMb = Math.round((boostPercent / 100.0f) * 850.0f);
 
             if ("woofer200".equals(mode)) {
-                setFx(650, 550, Math.max(550, extraGainMb));
+                setFx(650, 550, extraGainMb);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0) ? (short) (max * 0.45) : (i == 1 ? (short) (max * 0.62) : (i >= bands - 2 ? (short) (max * 0.55) : (short) (max * 0.25)));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("theater3d".equals(mode)) {
-                setFx(500, 850, Math.max(450, extraGainMb));
+                setFx(500, 850, extraGainMb);
                 if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEHALL);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.50) : (short) (max * 0.30);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("harman_oe".equals(mode)) {
-                setFx(450, 450, Math.max(350, extraGainMb));
+                setFx(450, 450, extraGainMb);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0) ? (short) (max * 0.45) : (i == bands - 1 ? (short) (max * 0.45) : (short) (max * 0.15));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("harman_ie".equals(mode)) {
-                setFx(500, 400, Math.max(350, extraGainMb));
+                setFx(500, 400, extraGainMb);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.50) : (short) (max * 0.20);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("crossfeed".equals(mode)) {
-                setFx(250, 750, Math.max(300, extraGainMb));
+                setFx(250, 750, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.20));
             } else if ("upbeat".equals(mode)) {
-                setFx(600, 650, Math.max(550, extraGainMb));
+                setFx(600, 650, extraGainMb);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0 || i == 1) ? (short) (max * 0.55) : (i >= bands - 2 ? (short) (max * 0.60) : (short) (max * 0.35));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("hyper".equals(mode)) {
-                setFx(650, 800, Math.max(600, extraGainMb));
+                setFx(650, 800, extraGainMb);
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0 || i == bands - 1) ? (short) (max * 0.60) : (short) (max * 0.35);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("chill".equals(mode)) {
-                setFx(550, 600, Math.max(350, extraGainMb));
+                setFx(550, 600, extraGainMb);
                 if (reverb != null) { reverb.setEnabled(true); reverb.setPreset(PresetReverb.PRESET_MEDIUMHALL); }
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i <= 1) ? (short) (max * 0.55) : (i >= bands - 1 ? (short) (max * 0.15) : (short) (max * 0.25));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("hall".equals(mode)) {
-                setFx(450, 750, Math.max(400, extraGainMb));
+                setFx(450, 750, extraGainMb);
                 if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEROOM);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.28));
             } else if ("clear".equals(mode)) {
-                setFx(350, 400, Math.max(350, extraGainMb));
+                setFx(350, 400, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.45) : (short) (max * 0.25));
             } else if ("deep".equals(mode)) {
-                setFx(620, 350, Math.max(400, extraGainMb));
+                setFx(620, 350, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.50) : (i == 1 ? (short) (max * 0.55) : (short) (max * 0.15)));
             } else if ("heavy".equals(mode)) {
-                setFx(680, 550, Math.max(550, extraGainMb));
+                setFx(680, 550, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.58) : (i == bands - 1 ? (short) (max * 0.45) : (short) (max * 0.20)));
             } else if ("spatial".equals(mode)) {
-                setFx(350, 850, Math.max(300, extraGainMb));
+                setFx(350, 850, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
             } else if ("vocal".equals(mode)) {
-                setFx(150, 250, Math.max(400, extraGainMb));
+                setFx(150, 250, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.50) : (short) (min * 0.15));
             } else if ("club".equals(mode)) {
-                setFx(620, 700, Math.max(500, extraGainMb));
+                setFx(620, 700, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.55) : (short) (max * 0.20));
             } else {
                 setFx(0, 0, 0);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) 0);
             }
 
-            // Anti-Crackle Multiband Compression + Strict -2.0 dBFS Limiter on API 28+
-            if (Build.VERSION.SDK_INT >= 28 && dynamics != null && enabled) {
+            // Anti-Crackle Multiband Compression + Strict -2.0 dBFS Limiter when Volume Boost > 0
+            if (Build.VERSION.SDK_INT >= 28 && dynamics != null && enabled && boostPercent > 0) {
                 DynamicsProcessing.MbcBand mbcBass = new DynamicsProcessing.MbcBand(
                     true, 180.0f, 3.0f, 60.0f, 4.5f, -14.0f, 4.0f, -6.0f, 0.0f, 0.0f, 0.0f
                 );

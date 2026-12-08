@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        startAudioService("woofer200", null, 160, null);
+        startAudioService("clear", null, 0, null);
 
         webView = new WebView(this);
         webView.setFitsSystemWindows(true);
@@ -208,7 +208,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String setBoostPercent(int pct) {
             startAudioService(null, null, pct, null);
-            return "Volume & Woofer Boost: " + pct + "% (Anti-Clipping Limiter Active)";
+            return pct == 0
+                ? "Volume Boost: 0% (Original Clean Quality)"
+                : "Volume Boost: +" + pct + "% (Anti-Crackle Limiter Active)";
         }
 
         @JavascriptInterface

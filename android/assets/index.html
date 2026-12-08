@@ -77,20 +77,20 @@
 <body>
   <div class="header">
     <h1>MindBlowing</h1>
-    <button id="update-btn" class="badge">v2.8.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.9.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
-    Audio: WOOFER200 (160%) | Video: NORMAL (Anti-Clipping Limiter Active)
+    Audio: CLEAR (Boost +0%) | Video: NORMAL
   </div>
 
   <div class="card">
     <h2>1. Vibe, Energy &amp; 200% Woofer Audio Modes</h2>
     <p class="sub">Boosts energy, punchy sub-bass &amp; crystal vocals across YouTube, Spotify, Chrome &amp; Bluetooth.</p>
     <div class="slider-row">
-      <span class="slider-lbl">Master Boost</span>
-      <input id="boost-slider" type="range" min="100" max="200" step="5" value="160" />
-      <span id="boost-val" class="pct-pill">160%</span>
+      <span class="slider-lbl">Volume Boost</span>
+      <input id="boost-slider" type="range" min="0" max="100" step="5" value="0" />
+      <span id="boost-val" class="pct-pill">+0%</span>
     </div>
     <div class="slider-row">
       <button id="tog-bass" class="toggle-btn on">Sub-Bass ON</button>
@@ -165,7 +165,7 @@
     const valEl = document.getElementById("boost-val");
 
     slider.addEventListener("input", () => {
-      valEl.textContent = `${slider.value}%`;
+      valEl.textContent = `+${slider.value}%`;
       if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
     });
 
