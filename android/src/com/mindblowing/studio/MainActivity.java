@@ -1,6 +1,7 @@
 package com.mindblowing.studio;
 
 import android.Manifest;
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Notification;
@@ -31,6 +32,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
+    private static final int REQ_PICK_ACCOUNT = 303;
     private WebView webView;
 
     @Override
@@ -57,6 +59,19 @@ public class MainActivity extends Activity {
 
         // Auto-check GitHub for updates on launch & send notification if available
         checkAndInstallUpdate(true);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_PICK_ACCOUNT && resultCode == RESULT_OK && data != null) {
+            String email = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
+            if (email != null && !email.isEmpty() && webView != null) {
+                String safe = email.replace("'", "");
+                webView.post(() -> webView.evaluateJavascript("window.onPhoneGmailPicked && window.onPhoneGmailPicked('" + safe + "');", null));
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     private void startAudioService(String audioMode, String videoMode, Integer boostPct, Boolean glowOn) {
@@ -257,6 +272,33 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
             else startService(svc);
             return "Sub-Bass: " + bassPct + "% | Clarity: " + midPct + "% | Sparkle: " + treblePct + "%";
+        }
+
+        @JavascriptInterface
+        public void pickPhoneGmail() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = AccountManager.newChooseAccountIntent(
+                        null, null, new String[]{"com.google"}, null, null, null, null
+                    );
+                    startActivityForResult(intent, REQ_PICK_ACCOUNT);
+                } catch (Throwable t) {
+                    Toast.makeText(MainActivity.this, "Account picker unavailable: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openYtxMusic(String url) {
+            runOnUiThread(() -> {
+                AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this);
+                WebView wv = new WebView(MainActivity.this);
+                wv.getSettings().setJavaScriptEnabled(true);
+                wv.getSettings().setDomStorageEnabled(true);
+                wv.setWebViewClient(new WebViewClient());
+                wv.loadUrl(url);
+                b.setTitle("YTXTube Ad-Free Music").setView(wv).setPositiveButton("Close", null).show();
+            });
         }
 
         @JavascriptInterface

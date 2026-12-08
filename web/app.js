@@ -20,11 +20,35 @@ let libraryData = { accounts: [], tracks: [] };
 let libraryView = "all";
 
 async function loadLibrary() {
-  const res = await fetch("/api/accounts").catch(() => null);
-  if (!res || !res.ok) return;
-  const d = await res.json();
-  if (d.ok) { libraryData = d.data; renderLibrary(); }
+  const [accRes, profRes] = await Promise.all([
+    fetch("/api/accounts").catch(() => null),
+    fetch("/api/chrome-profiles").catch(() => null)
+  ]);
+  if (accRes && accRes.ok) {
+    const d = await accRes.json();
+    if (d.ok) { libraryData = d.data; renderLibrary(); }
+  }
+  if (profRes && profRes.ok) {
+    const p = await profRes.json();
+    const box = document.getElementById("chrome-detected");
+    if (box && p.ok && p.profiles.length) {
+      box.innerHTML = p.profiles.map((pr) =>
+        `<button class="mode-chip" onclick="quickAddChrome('${pr.email}','${pr.profile}')">+ ${pr.email} (Chrome ${pr.profile})</button>`
+      ).join("");
+    }
+  }
 }
+
+window.quickAddChrome = async (email, profile) => {
+  const res = await fetch("/api/accounts/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, playlist_url: "https://music.youtube.com/library/playlists", chrome_profile: profile })
+  });
+  const d = await res.json();
+  if (d.ok) { libraryData = d.data; renderLibrary(); showStudioStatus(`Added ${email}. Click Sync All to pull songs.`); }
+  else showStudioStatus(`Error: ${d.error}`);
+};
 
 function renderLibrary() {
   const accBox = document.getElementById("gmail-accounts");

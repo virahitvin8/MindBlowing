@@ -77,7 +77,7 @@
 <body>
   <div class="header">
     <h1>MindBlowing</h1>
-    <button id="update-btn" class="badge">v2.7.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.8.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -134,13 +134,14 @@
   </div>
 
   <div class="card">
-    <h2>3. Ad-Free Music Dashboard (Up to 5 Gmail IDs)</h2>
-    <p class="sub">Add up to 5 Gmail accounts + playlist URLs to pull &amp; play all songs ad-free (YTXTube engine).</p>
+    <h2>3. Ad-Free Music Dashboard (Max 3 Gmail IDs)</h2>
+    <p class="sub">Pick a Gmail already on your phone (no login page needed) + playlist URL to play ad-free.</p>
     <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
-      <input id="gm-email" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
+      <button id="gm-pick" class="chip active" style="text-align:center;">+ Pick Gmail from Phone (Max 3)</button>
+      <input id="gm-email" type="text" placeholder="Selected Gmail ID" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
       <input id="gm-url" type="text" placeholder="YouTube Playlist URL (with list=...)" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
       <div style="display:flex;gap:6px;">
-        <button id="gm-add" class="chip" style="flex:1;text-align:center;">+ Add Gmail (Max 5)</button>
+        <button id="gm-add" class="chip" style="flex:1;text-align:center;">Save Gmail</button>
         <button id="gm-sync" class="chip active" style="flex:1;text-align:center;">Sync Playlists</button>
       </div>
     </div>
@@ -234,10 +235,22 @@
       if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
     });
 
-    // 5-Gmail Ad-Free Music Dashboard
+    // 3-Gmail Ad-Free Music Dashboard
     let gmData = JSON.parse(localStorage.getItem("mb_gmail_lib") || '{"accounts":[],"tracks":[]}');
     let gmView = "all";
     function saveGm() { localStorage.setItem("mb_gmail_lib", JSON.stringify(gmData)); }
+    window.onPhoneGmailPicked = (email) => {
+      document.getElementById("gm-email").value = email;
+      if (gmData.accounts.length < 3 && !gmData.accounts.some((a) => a.email === email)) {
+        gmData.accounts.push({ email, listId: "" });
+        saveGm(); renderGm();
+      }
+      statusEl.textContent = `Selected phone Gmail: ${email} (paste playlist URL & tap Save Gmail)`;
+    };
+    document.getElementById("gm-pick").addEventListener("click", () => {
+      if (gmData.accounts.length >= 3) { statusEl.textContent = "Maximum 3 Gmail accounts reached."; return; }
+      if (window.AndroidAudioFX) window.AndroidAudioFX.pickPhoneGmail();
+    });
     function renderGm() {
       document.getElementById("gm-chips").innerHTML = gmData.accounts.map((a, idx) =>
         `<button class="chip" onclick="delGm(${idx})">${a.email} &times;</button>`
@@ -277,18 +290,20 @@
     document.getElementById("gm-add").addEventListener("click", () => {
       const email = document.getElementById("gm-email").value.trim();
       const url = document.getElementById("gm-url").value.trim();
-      if (gmData.accounts.length >= 5) { statusEl.textContent = "Maximum 5 Gmail accounts reached."; return; }
-      if (!email.includes("@")) { statusEl.textContent = "Enter a valid Gmail ID."; return; }
+      if (gmData.accounts.length >= 3 && !gmData.accounts.some((a) => a.email === email)) { statusEl.textContent = "Maximum 3 Gmail accounts reached."; return; }
+      if (!email.includes("@")) { statusEl.textContent = "Enter or pick a valid Gmail ID."; return; }
       const m = url.match(/[?&]list=([A-Za-z0-9_-]+)/);
       if (!m) { statusEl.textContent = "Paste a YouTube playlist URL containing list=..."; return; }
+      gmData.accounts = gmData.accounts.filter((a) => a.email !== email);
       gmData.accounts.push({ email, listId: m[1] });
       saveGm(); renderGm();
-      statusEl.textContent = `Added ${email}. Tap Sync Playlists.`;
+      statusEl.textContent = `Saved ${email}. Tap Sync Playlists.`;
     });
     document.getElementById("gm-sync").addEventListener("click", () => {
       if (!window.AndroidAudioFX) return;
       const tracks = [];
       gmData.accounts.forEach((a) => {
+        if (!a.listId) return;
         const xml = window.AndroidAudioFX.fetchPlaylistFeed(a.listId);
         if (!xml) return;
         const doc = new DOMParser().parseFromString(xml, "text/xml");

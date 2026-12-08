@@ -277,10 +277,28 @@ def save_accounts_data(data: dict):
     ACCOUNTS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def detect_chrome_profiles() -> list[dict]:
+    profiles = []
+    for base in (Path.home() / ".config" / "google-chrome", Path.home() / ".config" / "chromium"):
+        ls_file = base / "Local State"
+        if not ls_file.exists():
+            continue
+        try:
+            d = json.loads(ls_file.read_text(encoding="utf-8"))
+            cache = d.get("profile", {}).get("info_cache", {})
+            for prof_dir, info in cache.items():
+                email = info.get("user_name") or info.get("gaia_name") or info.get("name") or ""
+                if email:
+                    profiles.append({"profile": prof_dir, "email": email, "browser": base.name})
+        except Exception:
+            pass
+    return profiles
+
+
 def add_gmail_account(email: str, playlist_url: str, chrome_profile: str) -> dict:
     data = load_accounts_data()
-    if len(data["accounts"]) >= 5:
-        return {"ok": False, "error": "Maximum of 5 Gmail accounts reached."}
+    if len(data["accounts"]) >= 3 and not any(a["email"].lower() == email.lower() for a in data["accounts"]):
+        return {"ok": False, "error": "Maximum of 3 Gmail accounts reached."}
     if not email or "@" not in email:
         return {"ok": False, "error": "Enter a valid Gmail address."}
     data["accounts"] = [a for a in data["accounts"] if a["email"].lower() != email.lower()]
@@ -697,6 +715,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"jobs": list(DOWNLOAD_JOBS.values())})
         if parsed.path == "/api/accounts":
             return self._send_json({"ok": True, "data": load_accounts_data()})
+        if parsed.path == "/api/chrome-profiles":
+            return self._send_json({"ok": True, "profiles": detect_chrome_profiles()})
         if parsed.path == "/api/health":
             return self._send_json(run_conflict_health_check())
         if parsed.path == "/api/check-update":
