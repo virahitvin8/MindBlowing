@@ -442,12 +442,14 @@ def apply_system_video_mode(mode: str) -> dict:
 
 
 def set_system_volume(percent: int) -> dict:
-    pct = max(20, min(200, int(percent)))
+    # Map 100..200% UI boost safely to 100..125% post-limiter sink gain so small/Bluetooth speakers never crackle
+    raw_pct = max(20, min(200, int(percent)))
+    safe_pct = raw_pct if raw_pct <= 100 else round(100 + (raw_pct - 100) * 0.25)
     if not shutil.which("pactl"):
         return {"ok": False, "error": "pactl not found."}
-    proc = subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], capture_output=True, text=True)
+    proc = subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{safe_pct}%"], capture_output=True, text=True)
     if proc.returncode == 0:
-        return {"ok": True, "message": f"Master Volume & Woofer Boost: {pct}% (PipeWire + Limiter Active)"}
+        return {"ok": True, "message": f"Boost: {raw_pct}% (Safe Anti-Crackle Limiter Active, sink {safe_pct}%)"}
     return {"ok": False, "error": proc.stderr.strip() or "Failed to set volume."}
 
 
