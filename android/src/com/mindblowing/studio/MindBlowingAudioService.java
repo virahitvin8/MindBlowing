@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Shader;
 import android.media.audiofx.BassBoost;
@@ -56,6 +57,7 @@ public class MindBlowingAudioService extends Service {
     private VideoOverlayView overlayView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private float huePhase = 0f;
+    private float wavePhase = 0f;
     private float audioEnergy = 0.3f;
 
     private final Runnable animRunnable = new Runnable() {
@@ -63,6 +65,7 @@ public class MindBlowingAudioService extends Service {
         public void run() {
             if (overlayView != null && ("psychedelic".equals(activeVideo) || glowEnabled)) {
                 huePhase = (huePhase + 2.2f + audioEnergy * 5.0f) % 360f;
+                wavePhase = (wavePhase + 0.08f + audioEnergy * 0.14f) % 6.283185f;
                 overlayView.invalidate();
                 handler.postDelayed(this, 40);
             }
@@ -313,25 +316,77 @@ public class MindBlowingAudioService extends Service {
                 canvas.drawRect(0, 0, w, h, paint);
             }
 
-            // Full-Color Audio-Reactive Border Glow (transparent center for YouTube/VLC)
+            // Full-Color Audio-Reactive Neural / PCB Circuit-Trace Tendrils from all edges
             if (glowEnabled) {
-                float t = 18f + audioEnergy * 28f;
-                int a = (int) (145 + audioEnergy * 100);
-                int c1 = Color.HSVToColor(a, new float[]{huePhase, 1.0f, 1.0f});
-                int c2 = Color.HSVToColor(a, new float[]{(huePhase + 120f) % 360f, 1.0f, 1.0f});
-                int c3 = Color.HSVToColor(a, new float[]{(huePhase + 240f) % 360f, 1.0f, 1.0f});
+                float baseReach = Math.min(w, h) * (0.045f + audioEnergy * 0.14f);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
 
-                paint.setShader(new LinearGradient(0, 0, w, t, new int[]{c1, c2, c3}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, t, paint);
+                for (int i = 0; i < 32; i++) {
+                    int edge = i % 4;
+                    float pos = ((i / 4) + 0.5f) / 8.0f;
+                    float offset = i * 0.71f;
+                    float pulse = 0.55f + 0.45f * (float) Math.sin(wavePhase + offset);
+                    float reach = baseReach * pulse;
+                    if (reach < 10f) continue;
 
-                paint.setShader(new LinearGradient(w, h, 0, h - t, new int[]{c1, c3, c2}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, h - t, w, h, paint);
+                    float bend = ((i % 2 == 0) ? 1f : -1f) * (0.35f + (i % 3) * 0.15f);
+                    float bdir = (i % 3 == 0) ? -1f : 1f;
 
-                paint.setShader(new LinearGradient(0, 0, t, h, new int[]{c1, c2}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, t, t, h - t, paint);
+                    float sx, sy, nx, ny, tx, ty;
+                    if (edge == 0) { sx = pos * w; sy = 0f; nx = 0f; ny = 1f; tx = 1f; ty = 0f; }
+                    else if (edge == 1) { sx = w; sy = pos * h; nx = -1f; ny = 0f; tx = 0f; ty = 1f; }
+                    else if (edge == 2) { sx = pos * w; sy = h; nx = 0f; ny = -1f; tx = -1f; ty = 0f; }
+                    else { sx = 0f; sy = pos * h; nx = 1f; ny = 0f; tx = 0f; ty = -1f; }
 
-                paint.setShader(new LinearGradient(w, h, w - t, 0, new int[]{c3, c1}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(w - t, t, w, h - t, paint);
+                    float p1x = sx + nx * reach * 0.35f;
+                    float p1y = sy + ny * reach * 0.35f;
+                    float p2x = p1x + (nx * 0.35f + tx * bend * 0.30f) * reach;
+                    float p2y = p1y + (ny * 0.35f + ty * bend * 0.30f) * reach;
+                    float p3x = p2x + nx * reach * 0.30f;
+                    float p3y = p2y + ny * reach * 0.30f;
+
+                    float b1x = p1x + (nx * 0.32f - tx * bdir * 0.38f) * reach;
+                    float b1y = p1y + (ny * 0.32f - ty * bdir * 0.38f) * reach;
+                    float b2x = b1x + nx * reach * 0.22f;
+                    float b2y = b1y + ny * reach * 0.22f;
+
+                    float h1 = (huePhase + i * 11f) % 360f;
+                    int alpha = Math.min(245, (int) (95 + audioEnergy * 150 * pulse));
+                    int col1 = Color.HSVToColor(alpha, new float[]{h1, 1.0f, 1.0f});
+                    int glow1 = Color.HSVToColor((int) (alpha * 0.28f), new float[]{h1, 1.0f, 1.0f});
+
+                    Path mainPath = new Path();
+                    mainPath.moveTo(sx, sy);
+                    mainPath.lineTo(p1x, p1y);
+                    mainPath.lineTo(p2x, p2y);
+                    mainPath.lineTo(p3x, p3y);
+
+                    Path branchPath = new Path();
+                    branchPath.moveTo(p1x, p1y);
+                    branchPath.lineTo(b1x, b1y);
+                    branchPath.lineTo(b2x, b2y);
+
+                    float sw = 4.5f + audioEnergy * 3.5f;
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setColor(glow1);
+                    paint.setStrokeWidth(sw * 3.2f);
+                    canvas.drawPath(mainPath, paint);
+                    canvas.drawPath(branchPath, paint);
+
+                    paint.setColor(col1);
+                    paint.setStrokeWidth(sw);
+                    canvas.drawPath(mainPath, paint);
+                    paint.setStrokeWidth(sw * 0.72f);
+                    canvas.drawPath(branchPath, paint);
+
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(p3x, p3y, sw * 1.35f, paint);
+                    canvas.drawCircle(b2x, b2y, sw * 1.0f, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
             }
         }
     }
