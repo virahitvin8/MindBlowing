@@ -3,6 +3,7 @@
 
 import colorsys
 import math
+import random
 import shutil
 import struct
 import subprocess
@@ -20,7 +21,9 @@ class GlowBorderWindow(Gtk.Window):
         self.hue = 0.0
         self.phase = 0.0
         self.audio_level = 0.0
+        self.avg_level = 0.0
         self.peak_level = 0.0
+        self.particles = []  # [x, y, vx, vy, size, hue, life, max_life]
         self._stop = False
 
         self.set_title("MindBlowing Glow Screen")
@@ -98,8 +101,47 @@ class GlowBorderWindow(Gtk.Window):
         if self.audio_level > 0.015:
             self.hue = (self.hue + 0.002 + self.audio_level * 0.014) % 1.0
             self.phase = (self.phase + 0.04 + self.audio_level * 0.18) % (math.tau * 4)
+            self.avg_level = self.avg_level * 0.90 + self.audio_level * 0.10
+            beat = self.audio_level > max(0.08, self.avg_level * 1.28)
+            self._spawn_dust(beat)
+        self._update_dust()
         self.queue_draw()
         return True
+
+    def _spawn_dust(self, beat: bool):
+        alloc = self.get_allocation()
+        w, h = max(1, alloc.width), max(1, alloc.height)
+        count = int(4 + self.audio_level * 14) if beat else (1 if random.random() < self.audio_level * 0.9 else 0)
+        if len(self.particles) > 140:
+            return
+        for _ in range(count):
+            edge = random.randint(0, 3)
+            pos = random.random()
+            spd = (1.2 + self.audio_level * 3.8) * (1.5 if beat else 0.7)
+            if edge == 0:
+                x, y, vx, vy = pos * w, random.uniform(2, 16), random.uniform(-0.8, 0.8), spd
+            elif edge == 1:
+                x, y, vx, vy = w - random.uniform(2, 16), pos * h, -spd, random.uniform(-0.8, 0.8)
+            elif edge == 2:
+                x, y, vx, vy = pos * w, h - random.uniform(2, 16), random.uniform(-0.8, 0.8), -spd
+            else:
+                x, y, vx, vy = random.uniform(2, 16), pos * h, spd, random.uniform(-0.8, 0.8)
+            sz = random.uniform(1.2, 3.4) * (1.25 if beat else 0.9)
+            life = random.uniform(22.0, 46.0)
+            p_hue = (self.hue + random.uniform(-0.18, 0.18)) % 1.0
+            self.particles.append([x, y, vx, vy, sz, p_hue, life, life])
+
+    def _update_dust(self):
+        alive = []
+        for p in self.particles:
+            p[0] += p[2]
+            p[1] += p[3]
+            p[2] *= 0.97
+            p[3] *= 0.97
+            p[6] -= 1.0
+            if p[6] > 0:
+                alive.append(p)
+        self.particles = alive
 
     def _draw_wave_edge(self, cr: cairo.Context, pts, r, g, b, alpha, width):
         if len(pts) < 2:
@@ -135,8 +177,8 @@ class GlowBorderWindow(Gtk.Window):
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
 
-        # Nothing drawn when music is silent/paused
-        if self.audio_level <= 0.015:
+        # Nothing drawn when music is silent/paused and no fading dust remains
+        if self.audio_level <= 0.015 and not self.particles:
             return
 
         cr.set_operator(cairo.OPERATOR_OVER)
@@ -145,8 +187,8 @@ class GlowBorderWindow(Gtk.Window):
         alpha = min(0.95, 0.20 + lvl * 0.80)
         steps = 48
 
-        # Draw 2 layered harmonic liquid neon waves per edge
-        for layer in range(2):
+        # Draw 2 layered harmonic liquid neon waves per edge when music is playing
+        for layer in range(2 if lvl > 0.015 else 0):
             freq = 3.0 + layer * 2.5
             spd = 1.0 + layer * 0.6
             l_hue = (self.hue + layer * 0.28) % 1.0
@@ -186,6 +228,19 @@ class GlowBorderWindow(Gtk.Window):
             r4, g4, b4 = colorsys.hsv_to_rgb((l_hue + 0.68) % 1.0, 1.0, 1.0)
             self._draw_wave_edge(cr, left_pts, r3, g3, b3, l_alpha, l_width)
             self._draw_wave_edge(cr, right_pts, r4, g4, b4, l_alpha, l_width)
+
+        # Draw glowing beat-reactive dust / sprinkle particles
+        for x, y, _vx, _vy, sz, p_hue, life, max_life in self.particles:
+            frac = life / max_life
+            twinkle = 0.65 + 0.35 * math.sin(self.phase * 2.0 + x * 0.05)
+            pa = frac * twinkle * 0.92
+            pr, pg, pb = colorsys.hsv_to_rgb(p_hue, 0.85, 1.0)
+            cr.set_source_rgba(pr, pg, pb, pa * 0.28)
+            cr.arc(x, y, sz * 2.6, 0, math.tau)
+            cr.fill()
+            cr.set_source_rgba(min(1.0, pr + 0.35), min(1.0, pg + 0.35), min(1.0, pb + 0.35), pa)
+            cr.arc(x, y, sz, 0, math.tau)
+            cr.fill()
 
 
 if __name__ == "__main__":

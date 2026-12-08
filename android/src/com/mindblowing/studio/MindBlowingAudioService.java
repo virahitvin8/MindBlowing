@@ -28,6 +28,10 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Random;
 
 public class MindBlowingAudioService extends Service {
     public static final String ACTION_APPLY_MODE = "com.mindblowing.studio.APPLY_MODE";
@@ -62,6 +66,9 @@ public class MindBlowingAudioService extends Service {
     private float huePhase = 0f;
     private float wavePhase = 0f;
     private float audioEnergy = 0.0f;
+    private float avgEnergy = 0.0f;
+    private final Random rng = new Random();
+    private final List<float[]> dustParticles = new ArrayList<>(); // x, y, vx, vy, sz, hue, life, maxLife
 
     private final Runnable animRunnable = new Runnable() {
         @Override
@@ -71,11 +78,47 @@ public class MindBlowingAudioService extends Service {
                     huePhase = (huePhase + 1.5f + audioEnergy * 6.0f) % 360f;
                     wavePhase = (wavePhase + 0.05f + audioEnergy * 0.22f) % 25.1327f;
                 }
+                if (glowEnabled && audioEnergy > 0.02f) {
+                    avgEnergy = avgEnergy * 0.90f + audioEnergy * 0.10f;
+                    boolean beat = audioEnergy > Math.max(0.08f, avgEnergy * 1.28f);
+                    spawnDust(beat, overlayView.getWidth(), overlayView.getHeight());
+                }
+                updateDust();
                 overlayView.invalidate();
                 handler.postDelayed(this, 33);
             }
         }
     };
+
+    private void spawnDust(boolean beat, int w, int h) {
+        if (w <= 0 || h <= 0 || dustParticles.size() > 110) return;
+        int count = beat ? (4 + (int) (audioEnergy * 12)) : (rng.nextFloat() < audioEnergy * 0.9f ? 1 : 0);
+        for (int i = 0; i < count; i++) {
+            int edge = rng.nextInt(4);
+            float pos = rng.nextFloat();
+            float spd = (2.4f + audioEnergy * 7.5f) * (beat ? 1.5f : 0.75f);
+            float x, y, vx, vy;
+            if (edge == 0) { x = pos * w; y = 4f + rng.nextFloat() * 18f; vx = (rng.nextFloat() - 0.5f) * 2.0f; vy = spd; }
+            else if (edge == 1) { x = w - (4f + rng.nextFloat() * 18f); y = pos * h; vx = -spd; vy = (rng.nextFloat() - 0.5f) * 2.0f; }
+            else if (edge == 2) { x = pos * w; y = h - (4f + rng.nextFloat() * 18f); vx = (rng.nextFloat() - 0.5f) * 2.0f; vy = -spd; }
+            else { x = 4f + rng.nextFloat() * 18f; y = pos * h; vx = spd; vy = (rng.nextFloat() - 0.5f) * 2.0f; }
+            float sz = (2.5f + rng.nextFloat() * 4.5f) * (beat ? 1.25f : 0.9f);
+            float life = 22f + rng.nextFloat() * 24f;
+            float pHue = (huePhase + (rng.nextFloat() - 0.5f) * 110f + 360f) % 360f;
+            dustParticles.add(new float[]{x, y, vx, vy, sz, pHue, life, life});
+        }
+    }
+
+    private void updateDust() {
+        Iterator<float[]> it = dustParticles.iterator();
+        while (it.hasNext()) {
+            float[] p = it.next();
+            p[0] += p[2]; p[1] += p[3];
+            p[2] *= 0.97f; p[3] *= 0.97f;
+            p[6] -= 1f;
+            if (p[6] <= 0f) it.remove();
+        }
+    }
 
     public static String getActiveMode() { return activeMode; }
     public static String getActiveVideo() { return activeVideo; }
@@ -454,6 +497,21 @@ public class MindBlowingAudioService extends Service {
                     }
                 }
                 paint.setStyle(Paint.Style.FILL);
+            }
+
+            // Beat-reactive glowing dust / sprinkle particles
+            if (glowEnabled && !dustParticles.isEmpty()) {
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.FILL);
+                for (float[] p : dustParticles) {
+                    float frac = p[6] / p[7];
+                    float twinkle = 0.65f + 0.35f * (float) Math.sin(wavePhase * 2.0f + p[0] * 0.04f);
+                    int pa = Math.min(255, (int) (frac * twinkle * 235));
+                    paint.setColor(Color.HSVToColor((int) (pa * 0.28f), new float[]{p[5], 0.85f, 1.0f}));
+                    canvas.drawCircle(p[0], p[1], p[4] * 2.5f, paint);
+                    paint.setColor(Color.HSVToColor(pa, new float[]{p[5], 0.5f, 1.0f}));
+                    canvas.drawCircle(p[0], p[1], p[4], paint);
+                }
             }
         }
     }
