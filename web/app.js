@@ -13,42 +13,7 @@ async function init() {
     document.getElementById("hw-badge").textContent = "Launch MindBlowing AppImage for live controls";
   }
   bindStudio();
-  start3dSoundView();
   loadLibrary();
-}
-
-let activeAudioPreset = "LoudnessCrystalEqualizer";
-function start3dSoundView() {
-  const c3d = document.getElementById("sound3d");
-  if (!c3d) return;
-  const ctx = c3d.getContext("2d");
-  let phase = 0;
-  function draw() {
-    const w = c3d.width, h = c3d.height, cx = w / 2, cy = h / 2;
-    ctx.fillStyle = "#07090f";
-    ctx.fillRect(0, 0, w, h);
-    phase += activeAudioPreset.includes("Theater") || activeAudioPreset.includes("Atmos") ? 0.045 : 0.02;
-    for (let r = 16; r <= 48; r += 16) {
-      ctx.strokeStyle = "rgba(0, 245, 212, 0.22)";
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, r * 2.4, r * 0.85, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ["L", "R", "SL", "SR", "SUB", "C"].forEach((lbl, i) => {
-      const ang = phase + (i * Math.PI * 2) / 6;
-      const x = cx + Math.cos(ang) * 120;
-      const y = cy + Math.sin(ang) * 38;
-      ctx.fillStyle = i % 2 === 0 ? "#00f5d4" : "#f15bb5";
-      ctx.beginPath();
-      ctx.arc(x, y, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#eef2ff";
-      ctx.font = "10px sans-serif";
-      ctx.fillText(lbl, x + 7, y + 3);
-    });
-    requestAnimationFrame(draw);
-  }
-  requestAnimationFrame(draw);
 }
 
 let libraryData = { accounts: [], tracks: [] };
@@ -202,7 +167,6 @@ function bindStudio() {
     chip.addEventListener("click", async () => {
       document.querySelectorAll(".preset-btn").forEach((c) => c.classList.remove("active"));
       chip.classList.add("active");
-      activeAudioPreset = chip.dataset.preset;
       const res = await fetch("/api/apply-preset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

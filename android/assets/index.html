@@ -63,16 +63,11 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v2.0.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.0.1 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
     Audio: WOOFER200 (160%) | Video: NORMAL (Anti-Clipping Limiter Active)
-  </div>
-
-  <div class="card">
-    <h2>3D Sound View (Theater Spatial Orbit)</h2>
-    <canvas id="sound3d" width="320" height="130"></canvas>
   </div>
 
   <div class="card">
@@ -129,40 +124,6 @@
     const statusEl = document.getElementById("status");
     const slider = document.getElementById("boost-slider");
     const valEl = document.getElementById("boost-val");
-    let activeAudio = "woofer200";
-
-    // Animated 3D Sound View Spatial Orbit
-    const c3d = document.getElementById("sound3d");
-    const ctx = c3d.getContext("2d");
-    let phase = 0;
-    function draw3d() {
-      const w = c3d.width, h = c3d.height, cx = w / 2, cy = h / 2;
-      ctx.fillStyle = "#07090f";
-      ctx.fillRect(0, 0, w, h);
-      const speed = (activeAudio === "theater3d" || activeAudio === "spatial") ? 0.045 : 0.02;
-      phase += speed;
-      for (let r = 18; r <= 54; r += 18) {
-        ctx.strokeStyle = "rgba(0, 245, 212, 0.22)";
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, r * 2.1, r * 0.85, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      const nodes = ["L", "R", "SL", "SR", "SUB", "C"];
-      nodes.forEach((lbl, i) => {
-        const ang = phase + (i * Math.PI * 2) / nodes.length;
-        const x = cx + Math.cos(ang) * 102;
-        const y = cy + Math.sin(ang) * 42;
-        ctx.fillStyle = i % 2 === 0 ? "#00f5d4" : "#f15bb5";
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#eef2ff";
-        ctx.font = "9px sans-serif";
-        ctx.fillText(lbl, x + 7, y + 3);
-      });
-      requestAnimationFrame(draw3d);
-    }
-    requestAnimationFrame(draw3d);
 
     slider.addEventListener("input", () => {
       valEl.textContent = `${slider.value}%`;
@@ -173,7 +134,6 @@
       c.addEventListener("click", () => {
         document.querySelectorAll("#fx-chips .chip").forEach((x) => x.classList.remove("active"));
         c.classList.add("active");
-        activeAudio = c.dataset.fx;
         if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.applyPreset(c.dataset.fx);
       });
     });
