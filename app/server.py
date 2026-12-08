@@ -20,17 +20,29 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
 VERSION_FILE = ROOT_DIR / "VERSION"
-APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "1.1.0"
+APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "1.3.0"
 GITHUB_REPO = "virahitvin8/MindBlowing"
 DOWNLOAD_DIR = Path.home() / "Videos" / "MindBlowing"
 MPV_IPC_SOCK = "/tmp/mindblowing-mpv.sock"
+
+# Ensure ~/.local/bin (pipx yt-dlp) is always ahead of /usr/bin in PATH
+LOCAL_BIN = str(Path.home() / ".local" / "bin")
+if LOCAL_BIN not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = f"{LOCAL_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 
 
 def build_shader_presets() -> dict[str, list[str]]:
+    pack_dir = ROOT_DIR / "repos" / "iwalton3-default-shader-pack" / "shaders"
     a4k_ultra = ROOT_DIR / "repos" / "Th-Underscore-Anime4K-Ultra"
+    custom_dir = ROOT_DIR / "configs" / "mpv" / "shaders"
+
+    def pack(name: str) -> str:
+        p = pack_dir / name
+        return str(p) if p.exists() else f"~~/shaders/{name}"
+
     ultra_list = []
     if a4k_ultra.exists():
         for name in ("Anime4K-Ultra_DbL.glsl", "FSR.glsl"):
@@ -38,21 +50,23 @@ def build_shader_presets() -> dict[str, list[str]]:
             if p.exists():
                 ultra_list.append(str(p))
     if not ultra_list:
-        ultra_list = ["~~/shaders/FSR.glsl", "~~/shaders/Anime4K_Thin_Fast.glsl"]
+        ultra_list = [pack("FSR.glsl"), pack("Anime4K_Thin_Fast.glsl")]
 
     return {
-        "youtube": ["~~/shaders/CAS-scaled.glsl", "~~/shaders/noise_static_luma.hook"],
-        "anime": ["~~/shaders/ArtCNN_C4F16.glsl"],
+        "youtube": [pack("CAS-scaled.glsl"), pack("noise_static_luma.hook")],
+        "anime": [pack("ArtCNN_C4F16.glsl")],
         "anime_ultra": ultra_list,
-        "liveaction": ["~~/shaders/FSRCNNX_x2_8-0-4-1.glsl"],
-        "fsr": ["~~/shaders/FSR.glsl", "~~/shaders/CAS-scaled.glsl"],
+        "liveaction": [pack("FSRCNNX_x2_8-0-4-1.glsl")],
+        "fsr": [pack("FSR.glsl"), pack("CAS-scaled.glsl")],
         "anime4k_fast": [
-            "~~/shaders/Anime4K_Clamp_Highlights.glsl",
-            "~~/shaders/Anime4K_Restore_CNN_S.glsl",
-            "~~/shaders/Anime4K_Upscale_CNN_x2_S.glsl",
+            pack("Anime4K_Clamp_Highlights.glsl"),
+            pack("Anime4K_Restore_CNN_S.glsl"),
+            pack("Anime4K_Upscale_CNN_x2_S.glsl"),
         ],
-        "psychedelic": [str(ROOT_DIR / "configs" / "mpv" / "shaders" / "psychedelic-kaleido.glsl")],
-        "anaglyph3d": [str(ROOT_DIR / "configs" / "mpv" / "shaders" / "anaglyph-depth-3d.glsl")],
+        "psychedelic": [str(custom_dir / "psychedelic-kaleido.glsl")],
+        "kaleidoscope": [str(custom_dir / "psychedelic-mirror.glsl")],
+        "neonvhs": [str(custom_dir / "neon-vhs.glsl")],
+        "anaglyph3d": [str(custom_dir / "anaglyph-depth-3d.glsl")],
         "none": [],
     }
 
@@ -184,6 +198,7 @@ def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: b
     if not target:
         return {"ok": False, "error": "Please paste a YouTube/video URL or browse a local file."}
 
+    ytdlp_path = shutil.which("yt-dlp") or "yt-dlp"
     cmd = [
         "mpv",
         f"--input-ipc-server={MPV_IPC_SOCK}",
@@ -191,14 +206,18 @@ def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: b
         "--vo=gpu-next",
         "--profile=fast",
         "--ao=pipewire",
+        f"--script-opts=ytdl_hook-ytdl_path={ytdlp_path}",
+        "--ytdl-format=bestvideo[height<=?1080][fps<=?60]+bestaudio/best",
         f"--glsl-shaders={':'.join(shaders)}",
     ]
 
-    scripts_dir = Path.home() / ".config" / "mpv" / "scripts"
+    scripts_dir = ROOT_DIR / "repos" / "mfcc64-mpv-scripts"
+    if not scripts_dir.exists():
+        scripts_dir = Path.home() / ".config" / "mpv" / "scripts"
     if use_visualizer and (scripts_dir / "visualizer.lua").exists():
         cmd.append(f"--script={scripts_dir / 'visualizer.lua'}")
-    if use_eq and (ROOT_DIR / "repos" / "mfcc64-mpv-scripts" / "firequalizer15.lua").exists():
-        cmd.append(f"--script={ROOT_DIR / 'repos' / 'mfcc64-mpv-scripts' / 'firequalizer15.lua'}")
+    if use_eq and (scripts_dir / "firequalizer15.lua").exists():
+        cmd.append(f"--script={scripts_dir / 'firequalizer15.lua'}")
     if use_360 and (ROOT_DIR / "repos" / "kasper93-mpv360" / "360.lua").exists():
         cmd.append(f"--script={ROOT_DIR / 'repos' / 'kasper93-mpv360' / '360.lua'}")
 
