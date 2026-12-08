@@ -149,7 +149,7 @@ public class MindBlowingAudioService extends Service {
             if (virtualizer != null) virtualizer.setEnabled(enabled);
             if (loudness != null) loudness.setEnabled(enabled);
             if (dynamics != null) dynamics.setEnabled(enabled);
-            if (reverb != null) reverb.setEnabled("theater3d".equals(mode));
+            if (reverb != null) reverb.setEnabled("theater3d".equals(mode) || "hall".equals(mode));
 
             // Map 100%..200% boost slider to 0..1400 mB LoudnessEnhancer gain
             int extraGainMb = Math.round(((boostPercent - 100) / 100.0f) * 1400.0f);
@@ -167,6 +167,25 @@ public class MindBlowingAudioService extends Service {
                     short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.8) : (short) (max * 0.4);
                     equalizer.setBandLevel(i, lvl);
                 }
+            } else if ("harman_oe".equals(mode)) {
+                setFx(550, 500, Math.max(450, extraGainMb));
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0) ? (short) (max * 0.65) : (i == bands - 1 ? (short) (max * 0.55) : (short) (max * 0.15));
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("harman_ie".equals(mode)) {
+                setFx(650, 450, Math.max(450, extraGainMb));
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.7) : (short) (max * 0.2);
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("crossfeed".equals(mode)) {
+                setFx(300, 850, Math.max(350, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
+            } else if ("hall".equals(mode)) {
+                setFx(500, 900, Math.max(500, extraGainMb));
+                if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEROOM);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.35));
             } else if ("clear".equals(mode)) {
                 setFx(450, 450, Math.max(450, extraGainMb));
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.65) : (short) (max * 0.3));
@@ -313,6 +332,9 @@ public class MindBlowingAudioService extends Service {
             } else if ("crisp".equals(activeVideo)) {
                 paint.setShader(null);
                 paint.setColor(Color.argb(26, 120, 210, 255));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else if ("imax".equals(activeVideo)) {
+                paint.setShader(new LinearGradient(0, 0, 0, h, Color.argb(34, 255, 190, 120), Color.argb(34, 40, 80, 140), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
             }
 

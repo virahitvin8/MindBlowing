@@ -63,7 +63,7 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.10.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.0.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -90,6 +90,10 @@
       <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
       <button class="chip" data-fx="spatial">3D Spatial<small>Wide virtual surround stage</small></button>
       <button class="chip" data-fx="vocal">Vocal / Podcast<small>Midrange clarity boost</small></button>
+      <button class="chip" data-fx="harman_oe">AutoEq Over-Ear<small>Harman target calibration</small></button>
+      <button class="chip" data-fx="harman_ie">AutoEq In-Ear<small>IEM sub-bass + clarity</small></button>
+      <button class="chip" data-fx="crossfeed">Binaural Crossfeed<small>Natural headphone stage</small></button>
+      <button class="chip" data-fx="hall">Concert Hall<small>3D acoustic room reverb</small></button>
       <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
@@ -103,8 +107,19 @@
       <button class="chip" data-video="neon">Neon Glow<small>Cyan-magenta studio tint</small></button>
       <button class="chip" data-video="anaglyph3d">3D Anaglyph Tint<small>Red/Cyan stereo wash</small></button>
       <button class="chip" data-video="cinema">Cinema Warm<small>Warm amber film grade</small></button>
+      <button class="chip" data-video="imax">IMAX Film Grade<small>Kodak Vision3 contrast</small></button>
       <button class="chip" data-video="crisp">Crisp Daylight<small>Cool clarity boost</small></button>
       <button class="chip active" data-video="normal">Normal / Off<small>Remove video overlay</small></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Psychedelic WebGL Visualizers &amp; Calibration</h2>
+    <div class="mode-grid">
+      <button class="chip ext-btn" data-url="https://hydra.ojack.xyz/">Hydra Video Synth<small>WebGL kaleidoscopes</small></button>
+      <button class="chip ext-btn" data-url="https://butterchurnviz.com/">Butterchurn MilkDrop<small>WebGL2 psychedelic presets</small></button>
+      <button class="chip ext-btn" data-url="https://cables.gl/">Cables.gl Visuals<small>Interactive WebGL patches</small></button>
+      <button class="chip ext-btn" data-url="https://autoeq.app/">AutoEq Headphone DB<small>Headphone EQ optimizer</small></button>
     </div>
   </div>
 
@@ -189,6 +204,12 @@
 
     document.getElementById("update-btn").addEventListener("click", () => {
       if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
+    });
+
+    document.querySelectorAll(".ext-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (window.AndroidAudioFX) window.AndroidAudioFX.openExternalUrl(b.dataset.url);
+      });
     });
   </script>
 </body>

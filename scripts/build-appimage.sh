@@ -20,7 +20,7 @@ cp "$ROOT_DIR/VERSION" "$APPDIR/usr/share/mindblowing/"
 
 # Bundle lightweight shader/script/preset submodules inside AppDir (excluding .git)
 mkdir -p "$APPDIR/usr/share/mindblowing/repos"
-for sub in iwalton3-default-shader-pack Th-Underscore-Anime4K-Ultra mfcc64-mpv-scripts kasper93-mpv360 Digitalone1-EasyEffects-Presets JackHack96-EasyEffects-Presets M0Rf30-easyeffects-presets; do
+for sub in iwalton3-default-shader-pack Th-Underscore-Anime4K-Ultra mfcc64-mpv-scripts kasper93-mpv360 Digitalone1-EasyEffects-Presets JackHack96-EasyEffects-Presets M0Rf30-easyeffects-presets EvanSunde-pipewire-immersive; do
   if [[ -d "$ROOT_DIR/repos/$sub" ]]; then
     rsync -a --exclude='.git' "$ROOT_DIR/repos/$sub" "$APPDIR/usr/share/mindblowing/repos/" 2>/dev/null || \
       cp -r "$ROOT_DIR/repos/$sub" "$APPDIR/usr/share/mindblowing/repos/"

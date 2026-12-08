@@ -72,6 +72,7 @@ def build_shader_presets() -> dict[str, list[str]]:
         "kaleidoscope": [str(custom_dir / "psychedelic-mirror.glsl")],
         "neonvhs": [str(custom_dir / "neon-vhs.glsl")],
         "anaglyph3d": [str(custom_dir / "anaglyph-depth-3d.glsl")],
+        "imax": [str(custom_dir / "imax-film-grade.glsl")],
         "none": [],
     }
 
@@ -450,6 +451,35 @@ def set_system_volume(percent: int) -> dict:
     return {"ok": False, "error": proc.stderr.strip() or "Failed to set volume."}
 
 
+def toggle_virtual_surround(enable: bool) -> dict:
+    """Install or remove EvanSunde/pipewire-immersive 7.1 Virtual Surround sink."""
+    pw_conf_d = Path.home() / ".config" / "pipewire" / "pipewire.conf.d"
+    dest_conf = pw_conf_d / "99-mindblowing-immersive-71.conf"
+    src_repo = ROOT_DIR / "repos" / "EvanSunde-pipewire-immersive"
+
+    if not enable:
+        if dest_conf.exists():
+            dest_conf.unlink()
+            subprocess.run(["systemctl", "--user", "restart", "pipewire"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "enabled": False, "message": "7.1 Virtual Surround sink disabled."}
+
+    pw_conf_d.mkdir(parents=True, exist_ok=True)
+    conf_files = list(src_repo.glob("*.conf")) if src_repo.exists() else []
+    if conf_files:
+        shutil.copy2(conf_files[0], dest_conf)
+        subprocess.run(["systemctl", "--user", "restart", "pipewire"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "enabled": True, "message": "7.1 Virtual Surround (pipewire-immersive) enabled in PipeWire!"}
+    return {"ok": False, "error": "pipewire-immersive config not found."}
+
+
+def run_conflict_health_check() -> dict:
+    script = ROOT_DIR / "scripts" / "check-conflicts.sh"
+    if not script.exists():
+        return {"ok": False, "error": "check-conflicts.sh not found."}
+    proc = subprocess.run(["bash", str(script)], capture_output=True, text=True)
+    return {"ok": True, "report": proc.stdout.strip()}
+
+
 def toggle_glow_screen(enabled: bool) -> dict:
     global GLOW_PROC
     if GLOW_PROC is not None:
@@ -573,6 +603,15 @@ def launch_tool(tool: str) -> dict:
         ext_dir = ROOT_DIR / "repos" / "WesselKroos-youtube-ambilight"
         subprocess.Popen(["xdg-open", str(ext_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True, "message": f"Load unpacked YouTube Ambilight extension from: {ext_dir}"}
+    if tool == "autoeq":
+        subprocess.Popen(["xdg-open", "https://autoeq.app/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "message": "Opened AutoEq Headphone Calibration (export EasyEffects/JamesDSP curves)."}
+    if tool == "cables":
+        subprocess.Popen(["xdg-open", "https://cables.gl/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True}
+    if tool == "astrofox":
+        subprocess.Popen(["xdg-open", "https://astrofox.io/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True}
     if tool == "downloads_dir":
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
         subprocess.Popen(["xdg-open", str(DOWNLOAD_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -661,6 +700,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"jobs": list(DOWNLOAD_JOBS.values())})
         if parsed.path == "/api/accounts":
             return self._send_json({"ok": True, "data": load_accounts_data()})
+        if parsed.path == "/api/health":
+            return self._send_json(run_conflict_health_check())
         if parsed.path == "/api/check-update":
             return self._send_json(check_github_update())
         return super().do_GET()
@@ -687,6 +728,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
         if parsed.path == "/api/glow-screen":
             return self._send_json(toggle_glow_screen(bool(payload.get("enabled", False))))
+        if parsed.path == "/api/toggle-surround":
+            return self._send_json(toggle_virtual_surround(bool(payload.get("enabled", False))))
         if parsed.path == "/api/set-volume":
             return self._send_json(set_system_volume(int(payload.get("percent", 100))))
         if parsed.path == "/api/accounts/add":

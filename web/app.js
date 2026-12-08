@@ -213,6 +213,25 @@ function bindStudio() {
     });
   });
 
+  let surroundOn = false;
+  const surBtn = document.getElementById("surround71-btn");
+  surBtn.addEventListener("click", async () => {
+    surroundOn = !surroundOn;
+    const res = await fetch("/api/toggle-surround", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: surroundOn })
+    });
+    const d = await res.json();
+    surBtn.textContent = surroundOn ? "7.1 Virtual Surround: ON" : "7.1 Virtual Surround: OFF";
+    showStudioStatus(d.ok ? d.message : `Error: ${d.error}`);
+  });
+
+  document.getElementById("health-btn").addEventListener("click", async () => {
+    const res = await fetch("/api/health");
+    const d = await res.json();
+    showStudioStatus(d.ok ? d.report.replace(/\n/g, " | ") : `Error: ${d.error}`);
+  });
+
   let glowOn = false;
   const glowBtn = document.getElementById("glow-screen-btn");
   glowBtn.addEventListener("click", async () => {
