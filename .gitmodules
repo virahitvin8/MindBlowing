@@ -1,0 +1,18 @@
+[submodule "repos/Digitalone1-EasyEffects-Presets"]
+	path = repos/Digitalone1-EasyEffects-Presets
+	url = https://github.com/Digitalone1/EasyEffects-Presets.git
+[submodule "repos/M0Rf30-easyeffects-presets"]
+	path = repos/M0Rf30-easyeffects-presets
+	url = https://github.com/M0Rf30/easyeffects-presets.git
+[submodule "repos/iwalton3-default-shader-pack"]
+	path = repos/iwalton3-default-shader-pack
+	url = https://github.com/iwalton3/default-shader-pack.git
+[submodule "repos/mfcc64-mpv-scripts"]
+	path = repos/mfcc64-mpv-scripts
+	url = https://github.com/mfcc64/mpv-scripts.git
+[submodule "repos/karlstav-cava"]
+	path = repos/karlstav-cava
+	url = https://github.com/karlstav/cava.git
+[submodule "repos/ArthurTent-ShaderAmp"]
+	path = repos/ArthurTent-ShaderAmp
+	url = https://github.com/ArthurTent/ShaderAmp.git

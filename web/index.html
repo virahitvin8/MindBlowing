@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MindBlowing — Linux Audio-Visual Master Stack Builder</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="badge">Ubuntu 24.04+ / Linux Mint 22+ / PipeWire</div>
+      <h1>MindBlowing Stack Builder</h1>
+      <p>Interactive Compatibility Matrix &amp; Shortlist Generator for Linux Audio DSP, Psychedelic Visuals, GPU Video Shaders, and Reactive Lighting.</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls-panel card">
+      <div class="control-group">
+        <label for="display-select">Display Server</label>
+        <select id="display-select">
+          <option value="x11" selected>X11 (Mint Cinnamon / KDE X11)</option>
+          <option value="wayland">Wayland (Sway / Hyprland / KDE Wayland)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="gpu-select">GPU Tier</label>
+        <select id="gpu-select">
+          <option value="integrated" selected>Integrated Laptop GPU (Intel UHD / Iris)</option>
+          <option value="midrange">Mid-range Dedicated GPU</option>
+          <option value="rtx3060">NVIDIA RTX 3060+ (FP16 / Tensor Cores)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="pillar-select">Pillar Filter</label>
+        <select id="pillar-select">
+          <option value="all" selected>All 4 Pillars</option>
+          <option value="1">Pillar 1: PipeWire Audio DSP &amp; Spatial</option>
+          <option value="2">Pillar 2: Psychedelic &amp; Audio-Reactive Visuals</option>
+          <option value="3">Pillar 3: Video Shaders, Browser &amp; AI 3D</option>
+          <option value="4">Pillar 4: Reactive &amp; Ambient Lighting</option>
+        </select>
+      </div>
+
+      <div class="control-group search-group">
+        <label for="search-input">Search Repos</label>
+        <input id="search-input" type="search" placeholder="e.g. easyeffects, cava, mpv, wled..." />
+      </div>
+    </section>
+
+    <section class="blueprints-bar">
+      <span class="bar-label">Load Blueprint:</span>
+      <div id="blueprint-buttons" class="blueprint-buttons"></div>
+      <button id="clear-btn" class="btn btn-ghost">Clear Selection</button>
+    </section>
+
+    <div class="layout">
+      <section class="catalog-section">
+        <div class="section-header">
+          <h2>Repository Catalog <span id="repo-count" class="count-pill">0</span></h2>
+        </div>
+        <div id="repo-grid" class="repo-grid"></div>
+      </section>
+
+      <aside class="shortlist-section">
+        <div class="card sticky-panel">
+          <h2>Your Stack Shortlist <span id="shortlist-count" class="count-pill">0</span></h2>
+          <div id="alerts-box" class="alerts-box"></div>
+          <ul id="shortlist-items" class="shortlist-items"></ul>
+          <div class="export-actions">
+            <button id="copy-clone-btn" class="btn btn-primary">Copy Git Clone Script</button>
+            <button id="download-json-btn" class="btn btn-secondary">Export JSON</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
