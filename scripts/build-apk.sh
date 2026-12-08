@@ -9,7 +9,7 @@ BUILD_DIR="$ROOT_DIR/build/android"
 ANDROID_HOME="${ANDROID_HOME:-$HOME/Android}"
 BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
 PLATFORM_JAR="${ANDROID_PLATFORM_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}"
-KEYSTORE="$BUILD_DIR/mindblowing.keystore"
+KEYSTORE="$ANDROID_DIR/mindblowing-release.keystore"
 OUT_APK="$DIST_DIR/MindBlowing-Studio.apk"
 
 rm -rf "$BUILD_DIR"
@@ -31,7 +31,8 @@ javac --release 11 \
   -d "$BUILD_DIR/obj" \
   "$BUILD_DIR/gen/com/mindblowing/studio/R.java" \
   "$ANDROID_DIR/src/com/mindblowing/studio/MainActivity.java" \
-  "$ANDROID_DIR/src/com/mindblowing/studio/MindBlowingAudioService.java"
+  "$ANDROID_DIR/src/com/mindblowing/studio/MindBlowingAudioService.java" \
+  "$ANDROID_DIR/src/com/mindblowing/studio/ApkContentProvider.java"
 
 echo "3. Converting class files to DEX with d8..."
 "$BUILD_TOOLS/d8" \
@@ -46,15 +47,17 @@ echo "4. Packaging classes.dex into APK..."
 echo "5. Aligning & signing APK..."
 "$BUILD_TOOLS/zipalign" -f 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
-keytool -genkeypair -v -keystore "$KEYSTORE" \
-  -alias mindblowing -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass android -keypass android \
-  -dname "CN=MindBlowing Studio,O=MindBlowing,C=US" >/dev/null 2>&1
+if [[ ! -f "$KEYSTORE" ]]; then
+  keytool -genkeypair -v -keystore "$KEYSTORE" \
+    -alias mindblowing -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass mindblowing123 -keypass mindblowing123 \
+    -dname "CN=MindBlowing Studio,O=MindBlowing,C=US" >/dev/null 2>&1
+fi
 
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --key-pass pass:android \
+  --ks-pass pass:mindblowing123 \
+  --key-pass pass:mindblowing123 \
   --out "$OUT_APK" \
   "$BUILD_DIR/aligned.apk"
 

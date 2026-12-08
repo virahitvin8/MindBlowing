@@ -39,6 +39,7 @@
         </div>
         <div class="chip-grid" id="audio-chips">
           <button class="mode-chip preset-btn active" data-preset="LoudnessCrystalEqualizer">Woofer 200% + Crystal</button>
+          <button class="mode-chip preset-btn" data-preset="HeSuVi Dolby Home Theater">Theater 3D Sound</button>
           <button class="mode-chip preset-btn" data-preset="Bass Boosted">Deep / Heavy Bass</button>
           <button class="mode-chip preset-btn" data-preset="HeSuVi Atmos">3D Spatial (Atmos)</button>
           <button class="mode-chip preset-btn" data-preset="HeSuVi Dolby Headphone">Dolby Headphone 3D</button>
@@ -46,6 +47,10 @@
           <button class="mode-chip preset-btn" data-preset="LibreAtmos Default">Psychedelic Club / Atmos</button>
           <button class="mode-chip preset-btn" data-preset="Analog Warmth">Analog Warmth</button>
           <button class="mode-chip preset-btn" data-preset="__bypass__">Bypass / Flat</button>
+        </div>
+        <div style="margin-top:0.8rem;">
+          <h3 style="margin:0 0 0.4rem;font-size:0.9rem;">3D Sound View (Theater Spatial Orbit)</h3>
+          <canvas id="sound3d" width="380" height="115" style="width:100%;height:115px;background:#07090f;border-radius:8px;border:1px solid var(--border);display:block;"></canvas>
         </div>
         <div class="tool-row">
           <button class="btn btn-secondary tool-launch" data-tool="easyeffects">Open EasyEffects UI</button>
@@ -103,6 +108,26 @@
         <div id="downloads-panel" class="downloads-panel hidden">
           <ul id="downloads-list" class="downloads-list"></ul>
         </div>
+      </div>
+
+      <!-- SECTION 4: MULTI-GMAIL YOUTUBE PLAYLIST LIBRARY (MAX 5) -->
+      <div class="card section-card">
+        <h2>4. YouTube Music Library (Up to 5 Gmail IDs)</h2>
+        <p class="muted-text">Add up to 5 Gmail accounts + playlist URLs (uses Chrome profile cookies) to view &amp; play all songs together.</p>
+        <div class="input-row" style="margin-bottom:0.5rem;">
+          <input id="gmail-email" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" />
+          <input id="gmail-url" type="text" placeholder="Playlist / YT Music URL" />
+          <input id="gmail-profile" type="text" placeholder="Chrome Profile (Default)" style="max-width:140px;" />
+          <button id="gmail-add-btn" class="btn btn-secondary">Add</button>
+          <button id="gmail-sync-btn" class="btn btn-primary">Sync All</button>
+        </div>
+        <div id="gmail-accounts" class="chip-grid" style="margin-bottom:0.6rem;"></div>
+        <div class="chip-grid" id="library-view-tabs" style="margin-bottom:0.6rem;">
+          <button class="mode-chip active" data-lview="all">All Combined</button>
+          <button class="mode-chip" data-lview="album">By Album / Playlist</button>
+          <button class="mode-chip" data-lview="account">By Gmail Account</button>
+        </div>
+        <ul id="library-list" class="downloads-list" style="max-height:220px;overflow-y:auto;"></ul>
       </div>
     </div>
   </main>

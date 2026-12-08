@@ -2,7 +2,10 @@ package com.mindblowing.studio;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +16,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -52,6 +64,104 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String getCurrentVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName != null ? pi.versionName : "1.8.0";
+        } catch (Throwable t) {
+            return "1.8.0";
+        }
+    }
+
+    private void checkAndInstallUpdate() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://api.github.com/repos/virahitvin8/MindBlowing/releases/latest").openConnection();
+                conn.setRequestProperty("User-Agent", "MindBlowing-Android");
+                conn.setConnectTimeout(8000);
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+
+                JSONObject rel = new JSONObject(sb.toString());
+                String latestTag = rel.optString("tag_name", "").replaceFirst("^v", "");
+                String current = getCurrentVersionName();
+                String apkUrl = "";
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        if (a.optString("name", "").endsWith(".apk")) {
+                            apkUrl = a.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                }
+
+                final String finalApkUrl = apkUrl;
+                runOnUiThread(() -> {
+                    if (!latestTag.isEmpty() && !latestTag.equals(current) && !finalApkUrl.isEmpty()) {
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Update Available (v" + latestTag + ")")
+                            .setMessage("Download and install MindBlowing Studio v" + latestTag + " directly inside the app?")
+                            .setPositiveButton("Update Now", (d, w) -> downloadAndInstallApk(finalApkUrl))
+                            .setNegativeButton("Later", null)
+                            .show();
+                    } else {
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Up to Date")
+                            .setMessage("You are already running the latest version (v" + current + ").")
+                            .setPositiveButton("OK", null)
+                            .show();
+                    }
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Update check failed: " + t.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }).start();
+    }
+
+    private void downloadAndInstallApk(String apkUrl) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow 'Install unknown apps' for MindBlowing Studio", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        ProgressDialog pd = new ProgressDialog(this);
+        pd.setTitle("Updating MindBlowing Studio");
+        pd.setMessage("Downloading APK...");
+        pd.setCancelable(false);
+        pd.show();
+
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(apkUrl).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                File outFile = new File(getCacheDir(), "update.apk");
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                runOnUiThread(() -> {
+                    pd.dismiss();
+                    Uri apkUri = Uri.parse("content://com.mindblowing.studio.apkprovider/update.apk");
+                    Intent install = new Intent(Intent.ACTION_VIEW);
+                    install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(install);
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> {
+                    pd.dismiss();
+                    Toast.makeText(MainActivity.this, "Download failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
+    }
+
     public class AudioFXBridge {
         @JavascriptInterface
         public String applyPreset(String mode) {
@@ -70,8 +180,7 @@ public class MainActivity extends Activity {
             if (!"normal".equals(video) && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
                 runOnUiThread(() -> {
                     Toast.makeText(MainActivity.this, "Allow 'Display over other apps' for system-wide video modes", Toast.LENGTH_LONG).show();
-                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
+                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                 });
                 return "Grant 'Display over other apps' permission, then tap Video Mode again.";
             }
@@ -80,20 +189,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String stopEngine() {
-            stopService(new Intent(MainActivity.this, MindBlowingAudioService.class));
-            return "Background Audio & Video Engine stopped.";
+        public void checkUpdatesInApp() {
+            runOnUiThread(MainActivity.this::checkAndInstallUpdate);
         }
 
         @JavascriptInterface
-        public void openExternalUrl(String url) {
-            runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Throwable t) {
-                    Toast.makeText(MainActivity.this, "Cannot open URL", Toast.LENGTH_SHORT).show();
-                }
-            });
+        public String stopEngine() {
+            stopService(new Intent(MainActivity.this, MindBlowingAudioService.class));
+            return "Background Audio & Video Engine stopped.";
         }
     }
 }

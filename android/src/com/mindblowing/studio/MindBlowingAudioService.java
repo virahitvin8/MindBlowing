@@ -17,6 +17,7 @@ import android.media.audiofx.BassBoost;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
+import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
 import android.os.Build;
 import android.os.Handler;
@@ -45,6 +46,7 @@ public class MindBlowingAudioService extends Service {
     private Virtualizer virtualizer;
     private LoudnessEnhancer loudness;
     private DynamicsProcessing dynamics;
+    private PresetReverb reverb;
 
     private WindowManager windowManager;
     private VideoOverlayView overlayView;
@@ -87,6 +89,9 @@ public class MindBlowingAudioService extends Service {
             virtualizer.setEnabled(true);
             loudness = new LoudnessEnhancer(0);
             loudness.setEnabled(true);
+            reverb = new PresetReverb(0, 0);
+            reverb.setPreset(PresetReverb.PRESET_NONE);
+            reverb.setEnabled(false);
             if (Build.VERSION.SDK_INT >= 28) {
                 DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
@@ -132,6 +137,7 @@ public class MindBlowingAudioService extends Service {
             if (virtualizer != null) virtualizer.setEnabled(enabled);
             if (loudness != null) loudness.setEnabled(enabled);
             if (dynamics != null) dynamics.setEnabled(enabled);
+            if (reverb != null) reverb.setEnabled("theater3d".equals(mode));
 
             // Map 100%..200% boost slider to 0..1400 mB LoudnessEnhancer gain
             int extraGainMb = Math.round(((boostPercent - 100) / 100.0f) * 1400.0f);
@@ -140,6 +146,13 @@ public class MindBlowingAudioService extends Service {
                 setFx(1000, 650, Math.max(850, extraGainMb));
                 for (short i = 0; i < bands; i++) {
                     short lvl = (i == 0) ? max : (i == 1 ? (short) (max * 0.75) : (i >= bands - 2 ? (short) (max * 0.7) : (short) (max * 0.25)));
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("theater3d".equals(mode)) {
+                setFx(700, 1000, Math.max(600, extraGainMb));
+                if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEHALL);
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.8) : (short) (max * 0.4);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("clear".equals(mode)) {
@@ -310,6 +323,7 @@ public class MindBlowingAudioService extends Service {
         if (virtualizer != null) virtualizer.release();
         if (loudness != null) loudness.release();
         if (dynamics != null) dynamics.release();
+        if (reverb != null) reverb.release();
         super.onDestroy();
     }
 

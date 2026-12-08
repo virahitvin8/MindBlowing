@@ -36,15 +36,15 @@
     .sub { margin: 0 0 10px; font-size: 0.82rem; color: var(--muted); }
     .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .chip {
-      padding: 11px 10px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); font-size: 0.84rem; font-weight: 600;
+      padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 0.82rem; font-weight: 600;
       text-align: left; cursor: pointer;
     }
-    .chip small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .chip small { display: block; font-weight: 400; font-size: 0.71rem; color: var(--muted); margin-top: 2px; }
     .chip.active { border-color: var(--accent); background: rgba(0, 245, 212, 0.14); color: var(--accent); }
     .status-pill {
       padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12);
-      border: 1px solid #10b981; color: #a7f3d0; font-size: 0.84rem; margin-bottom: 12px;
+      border: 1px solid #10b981; color: #a7f3d0; font-size: 0.82rem; margin-bottom: 12px;
     }
     .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
     input[type="range"] { flex: 1; accent-color: var(--accent); }
@@ -53,6 +53,7 @@
       color: var(--accent); background: var(--surface2); padding: 4px 8px; border-radius: 8px;
       border: 1px solid var(--border);
     }
+    #sound3d { width: 100%; height: 130px; background: #07090f; border-radius: 10px; border: 1px solid var(--border); display: block; }
     .btn-stop {
       width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
       background: rgba(239, 68, 68, 0.14); color: #fecaca; font-weight: 700; font-size: 0.9rem;
@@ -62,7 +63,7 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.7.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v1.8.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -70,27 +71,32 @@
   </div>
 
   <div class="card">
+    <h2>3D Sound View (Theater Spatial Orbit)</h2>
+    <canvas id="sound3d" width="320" height="130"></canvas>
+  </div>
+
+  <div class="card">
     <h2>1. Max Volume &amp; Woofer Boost (Up to 200%)</h2>
-    <p class="sub">Boosts sub-bass vibration + crystal vocal clarity with anti-clipping Limiter for small/Bluetooth speakers.</p>
+    <p class="sub">Boosts sub-bass vibration + crystal vocal clarity with anti-clipping Limiter.</p>
     <div class="slider-row">
       <input id="boost-slider" type="range" min="100" max="200" step="5" value="160" />
       <span id="boost-val" class="pct-pill">160%</span>
     </div>
     <div class="mode-grid" id="fx-chips">
-      <button class="chip active" data-fx="woofer200">Woofer 200% + Crystal<small>Max sub-bass vibration + clear vocals</small></button>
+      <button class="chip active" data-fx="woofer200">Woofer 200% + Crystal<small>Max sub-bass + clear vocals</small></button>
+      <button class="chip" data-fx="theater3d">Theater 3D Sound<small>Dolby hall + 360° surround</small></button>
       <button class="chip" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
       <button class="chip" data-fx="deep">Deep Audio<small>Sub-bass warmth &amp; depth</small></button>
       <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
       <button class="chip" data-fx="spatial">3D Spatial<small>Wide virtual surround stage</small></button>
       <button class="chip" data-fx="vocal">Vocal / Podcast<small>Midrange clarity boost</small></button>
-      <button class="chip" data-fx="club">Psychedelic Club<small>V-curve bass + sparkle</small></button>
       <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
 
   <div class="card">
     <h2>2. System-Wide Video Modes</h2>
-    <p class="sub">Overlays live over YouTube, Chrome, VLC, and all apps without blocking touch.</p>
+    <p class="sub">Overlays live over YouTube, Chrome, VLC, and all apps.</p>
     <div class="mode-grid" id="video-chips">
       <button class="chip" data-video="psychedelic">Psychedelic Hue<small>Animated rainbow pulse</small></button>
       <button class="chip" data-video="neon">Neon Glow<small>Cyan-magenta studio tint</small></button>
@@ -104,22 +110,54 @@
   <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
 
   <script>
-    const VERSION = "1.7.0";
     const statusEl = document.getElementById("status");
     const slider = document.getElementById("boost-slider");
     const valEl = document.getElementById("boost-val");
+    let activeAudio = "woofer200";
+
+    // Animated 3D Sound View Spatial Orbit
+    const c3d = document.getElementById("sound3d");
+    const ctx = c3d.getContext("2d");
+    let phase = 0;
+    function draw3d() {
+      const w = c3d.width, h = c3d.height, cx = w / 2, cy = h / 2;
+      ctx.fillStyle = "#07090f";
+      ctx.fillRect(0, 0, w, h);
+      const speed = (activeAudio === "theater3d" || activeAudio === "spatial") ? 0.045 : 0.02;
+      phase += speed;
+      for (let r = 18; r <= 54; r += 18) {
+        ctx.strokeStyle = "rgba(0, 245, 212, 0.22)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r * 2.1, r * 0.85, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const nodes = ["L", "R", "SL", "SR", "SUB", "C"];
+      nodes.forEach((lbl, i) => {
+        const ang = phase + (i * Math.PI * 2) / nodes.length;
+        const x = cx + Math.cos(ang) * 102;
+        const y = cy + Math.sin(ang) * 42;
+        ctx.fillStyle = i % 2 === 0 ? "#00f5d4" : "#f15bb5";
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#eef2ff";
+        ctx.font = "9px sans-serif";
+        ctx.fillText(lbl, x + 7, y + 3);
+      });
+      requestAnimationFrame(draw3d);
+    }
+    requestAnimationFrame(draw3d);
 
     slider.addEventListener("input", () => {
       valEl.textContent = `${slider.value}%`;
-      if (window.AndroidAudioFX) {
-        statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
-      }
+      if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
     });
 
     document.querySelectorAll("#fx-chips .chip").forEach((c) => {
       c.addEventListener("click", () => {
         document.querySelectorAll("#fx-chips .chip").forEach((x) => x.classList.remove("active"));
         c.classList.add("active");
+        activeAudio = c.dataset.fx;
         if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.applyPreset(c.dataset.fx);
       });
     });
@@ -139,21 +177,8 @@
       }
     });
 
-    document.getElementById("update-btn").addEventListener("click", async () => {
-      try {
-        const r = await fetch("https://api.github.com/repos/virahitvin8/MindBlowing/releases/latest");
-        const d = await r.json();
-        const tag = (d.tag_name || "").replace(/^v/, "");
-        const apk = (d.assets || []).find((a) => a.name.endsWith(".apk"));
-        if (tag && tag !== VERSION && apk && window.AndroidAudioFX) {
-          statusEl.textContent = `Downloading v${tag} APK...`;
-          window.AndroidAudioFX.openExternalUrl(apk.browser_download_url);
-        } else {
-          statusEl.textContent = `Up to date (v${VERSION})`;
-        }
-      } catch (e) {
-        statusEl.textContent = "Could not check GitHub Releases.";
-      }
+    document.getElementById("update-btn").addEventListener("click", () => {
+      if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
     });
   </script>
 </body>

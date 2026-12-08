@@ -13,7 +13,91 @@ async function init() {
     document.getElementById("hw-badge").textContent = "Launch MindBlowing AppImage for live controls";
   }
   bindStudio();
+  start3dSoundView();
+  loadLibrary();
 }
+
+let activeAudioPreset = "LoudnessCrystalEqualizer";
+function start3dSoundView() {
+  const c3d = document.getElementById("sound3d");
+  if (!c3d) return;
+  const ctx = c3d.getContext("2d");
+  let phase = 0;
+  function draw() {
+    const w = c3d.width, h = c3d.height, cx = w / 2, cy = h / 2;
+    ctx.fillStyle = "#07090f";
+    ctx.fillRect(0, 0, w, h);
+    phase += activeAudioPreset.includes("Theater") || activeAudioPreset.includes("Atmos") ? 0.045 : 0.02;
+    for (let r = 16; r <= 48; r += 16) {
+      ctx.strokeStyle = "rgba(0, 245, 212, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 2.4, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ["L", "R", "SL", "SR", "SUB", "C"].forEach((lbl, i) => {
+      const ang = phase + (i * Math.PI * 2) / 6;
+      const x = cx + Math.cos(ang) * 120;
+      const y = cy + Math.sin(ang) * 38;
+      ctx.fillStyle = i % 2 === 0 ? "#00f5d4" : "#f15bb5";
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#eef2ff";
+      ctx.font = "10px sans-serif";
+      ctx.fillText(lbl, x + 7, y + 3);
+    });
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+}
+
+let libraryData = { accounts: [], tracks: [] };
+let libraryView = "all";
+
+async function loadLibrary() {
+  const res = await fetch("/api/accounts").catch(() => null);
+  if (!res || !res.ok) return;
+  const d = await res.json();
+  if (d.ok) { libraryData = d.data; renderLibrary(); }
+}
+
+function renderLibrary() {
+  const accBox = document.getElementById("gmail-accounts");
+  accBox.innerHTML = libraryData.accounts.map((a) =>
+    `<span class="mode-chip">${a.email} <button onclick="removeGmail('${a.email}')" style="background:none;border:none;color:#fca5a5;cursor:pointer;">&times;</button></span>`
+  ).join("");
+
+  const list = document.getElementById("library-list");
+  if (!libraryData.tracks.length) {
+    list.innerHTML = `<li style="color:var(--muted);">No tracks synced yet. Add up to 5 Gmail IDs + playlist URLs and click Sync All.</li>`;
+    return;
+  }
+  if (libraryView === "all") {
+    list.innerHTML = libraryData.tracks.map((t) =>
+      `<li style="cursor:pointer;" onclick="playTrack('${t.url}')"><strong>${t.title}</strong> — <span style="color:var(--muted);">${t.album} (${t.email})</span></li>`
+    ).join("");
+  } else {
+    const key = libraryView === "album" ? "album" : "email";
+    const groups = {};
+    libraryData.tracks.forEach((t) => { (groups[t[key]] = groups[t[key]] || []).push(t); });
+    list.innerHTML = Object.entries(groups).map(([g, items]) =>
+      `<li><strong>${g} (${items.length})</strong><br/>` +
+      items.map((t) => `<span style="cursor:pointer;color:var(--accent);display:block;margin-top:3px;" onclick="playTrack('${t.url}')">▶ ${t.title}</span>`).join("") +
+      `</li>`
+    ).join("");
+  }
+}
+
+window.removeGmail = async (email) => {
+  const res = await fetch("/api/accounts/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  const d = await res.json();
+  if (d.ok) { libraryData = d.data; renderLibrary(); }
+};
+
+window.playTrack = (url) => {
+  document.getElementById("media-target").value = url;
+  triggerPlayOrSwitch(false);
+};
 
 function renderHardwareProfile() {
   const s = state.system;
@@ -118,6 +202,7 @@ function bindStudio() {
     chip.addEventListener("click", async () => {
       document.querySelectorAll(".preset-btn").forEach((c) => c.classList.remove("active"));
       chip.classList.add("active");
+      activeAudioPreset = chip.dataset.preset;
       const res = await fetch("/api/apply-preset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -167,6 +252,39 @@ function bindStudio() {
       });
       const data = await res.json();
       showStudioStatus(data.ok ? (data.message || `Launched ${btn.dataset.tool}.`) : `Error: ${data.error}`);
+    });
+  });
+
+  document.getElementById("gmail-add-btn").addEventListener("click", async () => {
+    const email = document.getElementById("gmail-email").value.trim();
+    const playlist_url = document.getElementById("gmail-url").value.trim();
+    const chrome_profile = document.getElementById("gmail-profile").value.trim() || "Default";
+    const res = await fetch("/api/accounts/add", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, playlist_url, chrome_profile })
+    });
+    const d = await res.json();
+    if (d.ok) { libraryData = d.data; renderLibrary(); showStudioStatus(`Added ${email}. Click Sync All to pull songs.`); }
+    else showStudioStatus(`Error: ${d.error}`);
+  });
+
+  document.getElementById("gmail-sync-btn").addEventListener("click", async () => {
+    showStudioStatus("Syncing YouTube playlists across all Gmail accounts...");
+    const res = await fetch("/api/accounts/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const d = await res.json();
+    if (d.ok) {
+      libraryData = d.data;
+      renderLibrary();
+      showStudioStatus(`Synced ${libraryData.tracks.length} songs${d.errors && d.errors.length ? " (Warnings: " + d.errors.join("; ") + ")" : ""}.`);
+    } else showStudioStatus(`Error: ${d.error}`);
+  });
+
+  document.querySelectorAll("#library-view-tabs .mode-chip").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll("#library-view-tabs .mode-chip").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      libraryView = tab.dataset.lview;
+      renderLibrary();
     });
   });
 }

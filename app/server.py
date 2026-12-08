@@ -23,6 +23,7 @@ VERSION_FILE = ROOT_DIR / "VERSION"
 APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "1.3.0"
 GITHUB_REPO = "virahitvin8/MindBlowing"
 DOWNLOAD_DIR = Path.home() / "Videos" / "MindBlowing"
+ACCOUNTS_FILE = Path.home() / ".config" / "mindblowing" / "accounts.json"
 MPV_IPC_SOCK = "/tmp/mindblowing-mpv.sock"
 
 # Ensure ~/.local/bin (pipx yt-dlp) is always ahead of /usr/bin in PATH
@@ -227,6 +228,118 @@ def play_or_switch(target: str, shader_key: str, use_visualizer: bool, use_eq: b
     cmd.append(target)
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return {"ok": True, "mode": "launched", "message": f"Launched mpv with '{shader_key}'."}
+
+
+def ensure_presets_deployed():
+    """Ensure all EasyEffects 8.0+ presets and IRs are deployed so every Audio Mode works."""
+    targets = [
+        Path.home() / ".var" / "app" / "com.github.wwmm.easyeffects" / "data" / "easyeffects",
+        Path.home() / ".local" / "share" / "easyeffects",
+    ]
+    sources = [
+        ROOT_DIR / "repos" / "Digitalone1-EasyEffects-Presets",
+        ROOT_DIR / "repos" / "JackHack96-EasyEffects-Presets",
+        ROOT_DIR / "repos" / "M0Rf30-easyeffects-presets",
+    ]
+    for base in targets:
+        out_dir = base / "output"
+        irs_dir = base / "irs"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        irs_dir.mkdir(parents=True, exist_ok=True)
+        for src in sources:
+            if not src.exists():
+                continue
+            for js in src.glob("*.json"):
+                dest = out_dir / js.name
+                if not dest.exists():
+                    shutil.copy2(js, dest)
+            if (src / "irs").is_dir():
+                for ir in (src / "irs").iterdir():
+                    if ir.is_file():
+                        dest_ir = irs_dir / ir.name
+                        if not dest_ir.exists():
+                            shutil.copy2(ir, dest_ir)
+
+
+def load_accounts_data() -> dict:
+    if ACCOUNTS_FILE.exists():
+        try:
+            return json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"accounts": [], "tracks": []}
+
+
+def save_accounts_data(data: dict):
+    ACCOUNTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    ACCOUNTS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def add_gmail_account(email: str, playlist_url: str, chrome_profile: str) -> dict:
+    data = load_accounts_data()
+    if len(data["accounts"]) >= 5:
+        return {"ok": False, "error": "Maximum of 5 Gmail accounts reached."}
+    if not email or "@" not in email:
+        return {"ok": False, "error": "Enter a valid Gmail address."}
+    data["accounts"] = [a for a in data["accounts"] if a["email"].lower() != email.lower()]
+    data["accounts"].append({
+        "email": email.strip(),
+        "playlist_url": playlist_url.strip() or "https://music.youtube.com/library/playlists",
+        "chrome_profile": chrome_profile.strip() or "Default",
+    })
+    save_accounts_data(data)
+    return {"ok": True, "data": data}
+
+
+def remove_gmail_account(email: str) -> dict:
+    data = load_accounts_data()
+    data["accounts"] = [a for a in data["accounts"] if a["email"].lower() != email.lower()]
+    data["tracks"] = [t for t in data["tracks"] if t.get("email", "").lower() != email.lower()]
+    save_accounts_data(data)
+    return {"ok": True, "data": data}
+
+
+def sync_gmail_playlists() -> dict:
+    data = load_accounts_data()
+    ytdlp = shutil.which("yt-dlp")
+    if not ytdlp:
+        return {"ok": False, "error": "yt-dlp not found."}
+    all_tracks = []
+    errors = []
+    for acc in data["accounts"]:
+        url = acc["playlist_url"]
+        prof = acc.get("chrome_profile", "Default")
+        cmd = [ytdlp, "--flat-playlist", "--dump-single-json", "--no-warnings"]
+        if "music.youtube.com" in url or "WL" in url or "LM" in url:
+            cmd.extend(["--cookies-from-browser", f"chrome:{prof}"])
+        cmd.append(url)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+            if proc.returncode == 0 and proc.stdout.strip():
+                info = json.loads(proc.stdout)
+                album_title = info.get("title") or "YouTube Playlist"
+                for entry in info.get("entries", [])[:150]:
+                    if not entry:
+                        continue
+                    vid = entry.get("id") or ""
+                    track_url = entry.get("url") or (f"https://www.youtube.com/watch?v={vid}" if vid else "")
+                    if not track_url.startswith("http") and vid:
+                        track_url = f"https://www.youtube.com/watch?v={vid}"
+                    all_tracks.append({
+                        "email": acc["email"],
+                        "album": entry.get("playlist_title") or album_title,
+                        "title": entry.get("title") or vid or "Untitled",
+                        "artist": entry.get("uploader") or entry.get("channel") or "",
+                        "url": track_url,
+                    })
+            else:
+                errors.append(f"{acc['email']}: {proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else 'Sync failed'}")
+        except Exception as exc:
+            errors.append(f"{acc['email']}: {exc}")
+
+    data["tracks"] = all_tracks
+    save_accounts_data(data)
+    return {"ok": True, "data": data, "errors": errors}
 
 
 def apply_easyeffects_preset(preset_name: str) -> dict:
@@ -513,6 +626,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/downloads":
             with JOBS_LOCK:
                 return self._send_json({"jobs": list(DOWNLOAD_JOBS.values())})
+        if parsed.path == "/api/accounts":
+            return self._send_json({"ok": True, "data": load_accounts_data()})
         if parsed.path == "/api/check-update":
             return self._send_json(check_github_update())
         return super().do_GET()
@@ -539,6 +654,12 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
         if parsed.path == "/api/set-volume":
             return self._send_json(set_system_volume(int(payload.get("percent", 100))))
+        if parsed.path == "/api/accounts/add":
+            return self._send_json(add_gmail_account(payload.get("email", ""), payload.get("playlist_url", ""), payload.get("chrome_profile", "Default")))
+        if parsed.path == "/api/accounts/remove":
+            return self._send_json(remove_gmail_account(payload.get("email", "")))
+        if parsed.path == "/api/accounts/sync":
+            return self._send_json(sync_gmail_playlists())
         if parsed.path == "/api/download":
             return self._send_json(start_download(payload.get("url", "").strip()))
         if parsed.path == "/api/launch-tool":
@@ -572,7 +693,8 @@ def main():
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
     print(f"MindBlowing Studio v{APP_VERSION} running at {url}", flush=True)
 
-    # Auto-start PipeWire background audio enhancement unless --no-browser (test mode)
+    # Auto-deploy all presets & start PipeWire background audio enhancement
+    ensure_presets_deployed()
     if not args.no_browser:
         apply_easyeffects_preset("LoudnessCrystalEqualizer")
         if shutil.which("google-chrome"):
