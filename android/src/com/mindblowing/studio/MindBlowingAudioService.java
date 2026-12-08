@@ -73,38 +73,40 @@ public class MindBlowingAudioService extends Service {
     private final Runnable animRunnable = new Runnable() {
         @Override
         public void run() {
-            if (overlayView != null && ("psychedelic".equals(activeVideo) || glowEnabled)) {
-                if (audioEnergy > 0.02f || "psychedelic".equals(activeVideo)) {
-                    huePhase = (huePhase + 1.5f + audioEnergy * 6.0f) % 360f;
-                    wavePhase = (wavePhase + 0.05f + audioEnergy * 0.22f) % 25.1327f;
+            if (overlayView != null && (!"normal".equals(activeVideo) || glowEnabled)) {
+                if (audioEnergy > 0.02f) {
+                    // RGB color speed & particle motion scale directly with live sound
+                    huePhase = (huePhase + 1.0f + audioEnergy * 11.0f) % 360f;
+                    wavePhase = (wavePhase + 0.04f + audioEnergy * 0.28f) % 25.1327f;
                 }
                 if (glowEnabled && audioEnergy > 0.02f) {
-                    avgEnergy = avgEnergy * 0.90f + audioEnergy * 0.10f;
-                    boolean beat = audioEnergy > Math.max(0.08f, avgEnergy * 1.28f);
-                    spawnDust(beat, overlayView.getWidth(), overlayView.getHeight());
+                    avgEnergy = avgEnergy * 0.88f + audioEnergy * 0.12f;
+                    boolean beat = audioEnergy > Math.max(0.07f, avgEnergy * 1.22f);
+                    spawnSandParticles(beat, overlayView.getWidth(), overlayView.getHeight());
                 }
                 updateDust();
                 overlayView.invalidate();
-                handler.postDelayed(this, 33);
+                handler.postDelayed(this, 28);
             }
         }
     };
 
-    private void spawnDust(boolean beat, int w, int h) {
-        if (w <= 0 || h <= 0 || dustParticles.size() > 110) return;
-        int count = beat ? (4 + (int) (audioEnergy * 12)) : (rng.nextFloat() < audioEnergy * 0.9f ? 1 : 0);
+    private void spawnSandParticles(boolean beat, int w, int h) {
+        if (w <= 0 || h <= 0 || dustParticles.size() > 240) return;
+        int count = beat ? (10 + (int) (audioEnergy * 26)) : (1 + (int) (audioEnergy * 6));
         for (int i = 0; i < count; i++) {
             int edge = rng.nextInt(4);
             float pos = rng.nextFloat();
-            float spd = (2.4f + audioEnergy * 7.5f) * (beat ? 1.5f : 0.75f);
+            float spd = (3.5f + audioEnergy * 14.0f) * (beat ? 1.55f : 0.85f);
+            float spread = (rng.nextFloat() - 0.5f) * (4.0f + audioEnergy * 8.0f);
             float x, y, vx, vy;
-            if (edge == 0) { x = pos * w; y = 4f + rng.nextFloat() * 18f; vx = (rng.nextFloat() - 0.5f) * 2.0f; vy = spd; }
-            else if (edge == 1) { x = w - (4f + rng.nextFloat() * 18f); y = pos * h; vx = -spd; vy = (rng.nextFloat() - 0.5f) * 2.0f; }
-            else if (edge == 2) { x = pos * w; y = h - (4f + rng.nextFloat() * 18f); vx = (rng.nextFloat() - 0.5f) * 2.0f; vy = -spd; }
-            else { x = 4f + rng.nextFloat() * 18f; y = pos * h; vx = spd; vy = (rng.nextFloat() - 0.5f) * 2.0f; }
-            float sz = (2.5f + rng.nextFloat() * 4.5f) * (beat ? 1.25f : 0.9f);
-            float life = 22f + rng.nextFloat() * 24f;
-            float pHue = (huePhase + (rng.nextFloat() - 0.5f) * 110f + 360f) % 360f;
+            if (edge == 0) { x = pos * w; y = 2f; vx = spread; vy = spd; }
+            else if (edge == 1) { x = w - 2f; y = pos * h; vx = -spd; vy = spread; }
+            else if (edge == 2) { x = pos * w; y = h - 2f; vx = spread; vy = -spd; }
+            else { x = 2f; y = pos * h; vx = spd; vy = spread; }
+            float sz = (1.6f + rng.nextFloat() * 3.0f) * (beat ? 1.25f : 0.9f);
+            float life = 18f + rng.nextFloat() * 24f;
+            float pHue = (huePhase + rng.nextFloat() * 140f) % 360f;
             dustParticles.add(new float[]{x, y, vx, vy, sz, pHue, life, life});
         }
     }
@@ -334,12 +336,14 @@ public class MindBlowingAudioService extends Service {
 
     private void applyVideoMode(String video) {
         activeVideo = video;
+        if (glowEnabled || !"normal".equals(activeVideo)) startVisualizer();
+        else stopVisualizer();
         refreshOverlayState();
     }
 
     private void applyGlowMode(boolean enabled) {
         glowEnabled = enabled;
-        if (enabled) startVisualizer();
+        if (glowEnabled || !"normal".equals(activeVideo)) startVisualizer();
         else stopVisualizer();
         refreshOverlayState();
     }
@@ -392,7 +396,7 @@ public class MindBlowingAudioService extends Service {
         }
         ensureOverlay();
         if (overlayView != null) overlayView.invalidate();
-        if ("psychedelic".equals(activeVideo) || glowEnabled) handler.post(animRunnable);
+        if (!"normal".equals(activeVideo) || glowEnabled) handler.post(animRunnable);
         updateNotification();
     }
 
@@ -430,101 +434,43 @@ public class MindBlowingAudioService extends Service {
         protected void onDraw(Canvas canvas) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            if ("psychedelic".equals(activeVideo)) {
-                int c1 = Color.HSVToColor(46, new float[]{huePhase, 0.9f, 1.0f});
-                int c2 = Color.HSVToColor(46, new float[]{(huePhase + 140f) % 360f, 0.9f, 1.0f});
+            // Section 2 Video Modes react dynamically to live music energy
+            int reactAlpha = (int) (14 + audioEnergy * 52);
+            if ("psychedelic".equals(activeVideo) && audioEnergy > 0.02f) {
+                int c1 = Color.HSVToColor(reactAlpha, new float[]{huePhase, 0.95f, 1.0f});
+                int c2 = Color.HSVToColor(reactAlpha, new float[]{(huePhase + 140f) % 360f, 0.95f, 1.0f});
                 paint.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
-            } else if ("neon".equals(activeVideo)) {
-                paint.setShader(new LinearGradient(0, 0, w, h, Color.argb(45, 0, 245, 212), Color.argb(45, 241, 91, 181), Shader.TileMode.CLAMP));
+            } else if ("neon".equals(activeVideo) && audioEnergy > 0.02f) {
+                paint.setShader(new LinearGradient(0, 0, w, h, Color.argb(reactAlpha, 0, 245, 212), Color.argb(reactAlpha, 241, 91, 181), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
-            } else if ("anaglyph3d".equals(activeVideo)) {
-                paint.setShader(new LinearGradient(0, 0, w, 0, Color.argb(48, 255, 0, 40), Color.argb(48, 0, 235, 255), Shader.TileMode.CLAMP));
+            } else if ("anaglyph3d".equals(activeVideo) && audioEnergy > 0.02f) {
+                paint.setShader(new LinearGradient(0, 0, w, 0, Color.argb(reactAlpha, 255, 0, 40), Color.argb(reactAlpha, 0, 235, 255), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
             } else if ("cinema".equals(activeVideo)) {
                 paint.setShader(null);
-                paint.setColor(Color.argb(38, 255, 160, 60));
+                paint.setColor(Color.argb(Math.max(18, reactAlpha), 255, 160, 60));
                 canvas.drawRect(0, 0, w, h, paint);
             } else if ("crisp".equals(activeVideo)) {
                 paint.setShader(null);
-                paint.setColor(Color.argb(26, 120, 210, 255));
+                paint.setColor(Color.argb(Math.max(14, reactAlpha), 120, 210, 255));
                 canvas.drawRect(0, 0, w, h, paint);
             } else if ("imax".equals(activeVideo)) {
-                paint.setShader(new LinearGradient(0, 0, 0, h, Color.argb(34, 255, 190, 120), Color.argb(34, 40, 80, 140), Shader.TileMode.CLAMP));
+                paint.setShader(new LinearGradient(0, 0, 0, h, Color.argb(Math.max(16, reactAlpha), 255, 190, 120), Color.argb(Math.max(16, reactAlpha), 40, 80, 140), Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, paint);
             }
 
-            // Music-Gated Liquid Neon Energy Waves around all 4 edges (only visible when music plays)
-            if (glowEnabled && audioEnergy > 0.02f) {
-                float lvl = audioEnergy;
-                float maxDepth = Math.min(w, h) * (0.02f + lvl * 0.10f);
-                int baseAlpha = Math.min(245, (int) (55 + lvl * 195));
-                int steps = 36;
-                paint.setShader(null);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStrokeJoin(Paint.Join.ROUND);
-
-                for (int layer = 0; layer < 2; layer++) {
-                    float freq = 3.0f + layer * 2.5f;
-                    float spd = 1.0f + layer * 0.6f;
-                    float lHue = (huePhase + layer * 100f) % 360f;
-                    int lAlpha = (layer == 0) ? baseAlpha : (int) (baseAlpha * 0.65f);
-                    float sw = (4.5f + lvl * 5.0f) * ((layer == 0) ? 1.0f : 0.7f);
-
-                    Path topP = new Path(), botP = new Path(), leftP = new Path(), rightP = new Path();
-                    for (int i = 0; i <= steps; i++) {
-                        float t = i / (float) steps;
-                        float env = (float) Math.sin(t * Math.PI) * 0.35f + 0.65f;
-                        float a1 = maxDepth * env * (0.5f + 0.5f * (float) Math.sin(t * 6.28318f * freq + wavePhase * spd + layer));
-                        float a2 = maxDepth * env * (0.5f + 0.5f * (float) Math.cos(t * 6.28318f * freq - wavePhase * spd + layer));
-                        if (i == 0) {
-                            topP.moveTo(t * w, a1);
-                            botP.moveTo(t * w, h - a2);
-                            leftP.moveTo(a1, t * h);
-                            rightP.moveTo(w - a2, t * h);
-                        } else {
-                            topP.lineTo(t * w, a1);
-                            botP.lineTo(t * w, h - a2);
-                            leftP.lineTo(a1, t * h);
-                            rightP.lineTo(w - a2, t * h);
-                        }
-                    }
-
-                    Path[] paths = new Path[]{topP, botP, leftP, rightP};
-                    float[] hues = new float[]{lHue, (lHue + 160f) % 360f, (lHue + 80f) % 360f, (lHue + 240f) % 360f};
-                    for (int p = 0; p < 4; p++) {
-                        int aura = Color.HSVToColor((int) (lAlpha * 0.22f), new float[]{hues[p], 1.0f, 1.0f});
-                        int mid = Color.HSVToColor((int) (lAlpha * 0.55f), new float[]{hues[p], 1.0f, 1.0f});
-                        int core = Color.HSVToColor(lAlpha, new float[]{hues[p], Math.max(0.4f, 1.0f - lvl * 0.4f), 1.0f});
-
-                        paint.setColor(aura);
-                        paint.setStrokeWidth(sw * 4.2f);
-                        canvas.drawPath(paths[p], paint);
-
-                        paint.setColor(mid);
-                        paint.setStrokeWidth(sw * 1.9f);
-                        canvas.drawPath(paths[p], paint);
-
-                        paint.setColor(core);
-                        paint.setStrokeWidth(sw);
-                        canvas.drawPath(paths[p], paint);
-                    }
-                }
-                paint.setStyle(Paint.Style.FILL);
-            }
-
-            // Beat-reactive glowing dust / sprinkle particles
+            // Music-Gated RGB Sand / Sound-Bark Particle Dispersion from all 4 sides
             if (glowEnabled && !dustParticles.isEmpty()) {
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.FILL);
                 for (float[] p : dustParticles) {
                     float frac = p[6] / p[7];
-                    float twinkle = 0.65f + 0.35f * (float) Math.sin(wavePhase * 2.0f + p[0] * 0.04f);
-                    int pa = Math.min(255, (int) (frac * twinkle * 235));
-                    paint.setColor(Color.HSVToColor((int) (pa * 0.28f), new float[]{p[5], 0.85f, 1.0f}));
-                    canvas.drawCircle(p[0], p[1], p[4] * 2.5f, paint);
-                    paint.setColor(Color.HSVToColor(pa, new float[]{p[5], 0.5f, 1.0f}));
+                    float twinkle = 0.65f + 0.35f * (float) Math.sin(wavePhase * 2.2f + p[0] * 0.05f);
+                    int pa = Math.min(255, (int) (frac * twinkle * 245));
+                    paint.setColor(Color.HSVToColor((int) (pa * 0.28f), new float[]{p[5], 0.9f, 1.0f}));
+                    canvas.drawCircle(p[0], p[1], p[4] * 2.4f, paint);
+                    paint.setColor(Color.HSVToColor(pa, new float[]{p[5], 0.55f, 1.0f}));
                     canvas.drawCircle(p[0], p[1], p[4], paint);
                 }
             }

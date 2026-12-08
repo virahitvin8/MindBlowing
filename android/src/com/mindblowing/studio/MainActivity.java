@@ -84,36 +84,25 @@ public class MainActivity extends Activity {
     private void checkAndInstallUpdate(boolean silentIfUpToDate) {
         new Thread(() -> {
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL("https://api.github.com/repos/virahitvin8/MindBlowing/releases/latest").openConnection();
+                // Use raw.githubusercontent.com (no 60/hr GitHub API rate-limit)
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://raw.githubusercontent.com/virahitvin8/MindBlowing/main/VERSION").openConnection();
                 conn.setRequestProperty("User-Agent", "MindBlowing-Android");
                 conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
                 BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
+                String latestTag = br.readLine();
                 br.close();
+                latestTag = latestTag != null ? latestTag.trim().replaceFirst("^v", "") : "";
 
-                JSONObject rel = new JSONObject(sb.toString());
-                String latestTag = rel.optString("tag_name", "").replaceFirst("^v", "");
                 String current = getCurrentVersionName();
-                String apkUrl = "";
-                JSONArray assets = rel.optJSONArray("assets");
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject a = assets.getJSONObject(i);
-                        if (a.optString("name", "").endsWith(".apk")) {
-                            apkUrl = a.optString("browser_download_url", "");
-                            break;
-                        }
-                    }
-                }
+                final String finalApkUrl = "https://github.com/virahitvin8/MindBlowing/releases/download/v" + latestTag + "/MindBlowing-Studio.apk";
 
-                final String finalApkUrl = apkUrl;
-                if (!latestTag.isEmpty() && !latestTag.equals(current) && !finalApkUrl.isEmpty()) {
+                if (!latestTag.isEmpty() && !latestTag.equals(current)) {
                     sendUpdateNotification(latestTag);
+                    final String tagShow = latestTag;
                     runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("MindBlowing Update (v" + latestTag + ")")
-                        .setMessage("New MindBlowing v" + latestTag + " is ready (includes latest YTXTube ad-free & audio updates). Install now?")
+                        .setTitle("MindBlowing Update (v" + tagShow + ")")
+                        .setMessage("New MindBlowing v" + tagShow + " is ready (includes latest YTXTube ad-free & audio updates). Install now?")
                         .setPositiveButton("Update Now", (d, w) -> downloadAndInstallApk(finalApkUrl))
                         .setNegativeButton("Later", null)
                         .show());

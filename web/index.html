@@ -91,40 +91,9 @@
         </div>
       </div>
 
-      <!-- SECTION 3: OPTIONAL EXTERNAL SHADER PLAYER -->
+      <!-- SECTION 3: MULTI-GMAIL YOUTUBE PLAYLIST LIBRARY (MAX 5) -->
       <div class="card section-card">
-        <h2>3. External Video Shader Launcher (mpv)</h2>
-        <p class="muted-text">Optional: open a downloaded file or stream URL in an external shader-warped window.</p>
-        <div class="input-row" style="margin-bottom:0.75rem;">
-          <input id="media-target" type="text" placeholder="Paste YouTube / VLC stream URL, or browse..." />
-          <button id="browse-btn" class="btn btn-secondary">Browse</button>
-          <button id="play-btn" class="btn btn-primary">Open</button>
-          <button id="download-btn" class="btn">Save MP4</button>
-        </div>
-        <div class="chip-grid" id="shader-chips">
-          <button class="mode-chip active" data-shader="psychedelic">Psychedelic Wave</button>
-          <button class="mode-chip" data-shader="kaleidoscope">6-Fold Kaleidoscope</button>
-          <button class="mode-chip" data-shader="neonvhs">Neon VHS</button>
-          <button class="mode-chip" data-shader="anaglyph3d">3D Anaglyph</button>
-          <button class="mode-chip" data-shader="imax">IMAX Film Grade</button>
-          <button class="mode-chip" data-shader="youtube">YouTube Crisp</button>
-          <button class="mode-chip" data-shader="anime">ArtCNN Anime</button>
-          <button class="mode-chip" data-shader="liveaction">FSRCNNX Live</button>
-          <button class="mode-chip" data-shader="none">Raw</button>
-        </div>
-        <div class="toggles-row">
-          <label class="toggle-chip"><input id="opt-visualizer" type="checkbox" checked /><span>Visualizer</span></label>
-          <label class="toggle-chip"><input id="opt-eq" type="checkbox" /><span>15-Band EQ</span></label>
-          <label class="toggle-chip"><input id="opt-360" type="checkbox" /><span>360° VR</span></label>
-        </div>
-        <div id="downloads-panel" class="downloads-panel hidden">
-          <ul id="downloads-list" class="downloads-list"></ul>
-        </div>
-      </div>
-
-      <!-- SECTION 4: MULTI-GMAIL YOUTUBE PLAYLIST LIBRARY (MAX 5) -->
-      <div class="card section-card">
-        <h2>4. YouTube Music Library (Up to 5 Gmail IDs)</h2>
+        <h2>3. YouTube Music Library (Up to 5 Gmail IDs)</h2>
         <p class="muted-text">Add up to 5 Gmail accounts + playlist URLs (uses Chrome profile cookies) to view &amp; play all songs together.</p>
         <div class="input-row" style="margin-bottom:0.5rem;">
           <input id="gmail-email" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" />

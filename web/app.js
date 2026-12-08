@@ -59,9 +59,14 @@ window.removeGmail = async (email) => {
   if (d.ok) { libraryData = d.data; renderLibrary(); }
 };
 
-window.playTrack = (url) => {
-  document.getElementById("media-target").value = url;
-  triggerPlayOrSwitch(false);
+window.playTrack = async (url) => {
+  const res = await fetch("/api/play", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: url, shader: state.activeShader, visualizer: true, eq: false, vr360: false, live_only: false })
+  });
+  const data = await res.json();
+  showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
 };
 
 function renderHardwareProfile() {
@@ -143,26 +148,6 @@ function bindStudio() {
     btn.textContent = data.ok ? "Updated (Relaunch)" : "Check Updates";
   });
 
-  document.getElementById("browse-btn").addEventListener("click", async () => {
-    const res = await fetch("/api/browse", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    const data = await res.json();
-    if (data.path) {
-      document.getElementById("media-target").value = data.path;
-      triggerPlayOrSwitch(false);
-    }
-  });
-
-  document.getElementById("play-btn").addEventListener("click", () => triggerPlayOrSwitch(false));
-
-  document.querySelectorAll("#shader-chips .mode-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      document.querySelectorAll("#shader-chips .mode-chip").forEach((c) => c.classList.remove("active"));
-      chip.classList.add("active");
-      state.activeShader = chip.dataset.shader;
-      triggerPlayOrSwitch(true);
-    });
-  });
-
   document.querySelectorAll(".preset-btn").forEach((chip) => {
     chip.addEventListener("click", async () => {
       document.querySelectorAll(".preset-btn").forEach((c) => c.classList.remove("active"));
@@ -223,22 +208,6 @@ function bindStudio() {
       const data = await res.json();
       showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
     });
-  });
-
-  document.getElementById("download-btn").addEventListener("click", async () => {
-    const url = document.getElementById("media-target").value.trim();
-    const res = await fetch("/api/download", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showStudioStatus("Download started in background...");
-      pollDownloads();
-    } else {
-      showStudioStatus(`Error: ${data.error}`);
-    }
   });
 
   document.querySelectorAll(".tool-launch").forEach((btn) => {

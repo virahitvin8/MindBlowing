@@ -622,24 +622,19 @@ def launch_tool(tool: str) -> dict:
 
 
 def check_github_update() -> dict:
-    url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-    req = urllib.request.Request(url, headers={"User-Agent": "MindBlowing-Studio"})
+    ver_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/VERSION"
+    req = urllib.request.Request(ver_url, headers={"User-Agent": "MindBlowing"})
     try:
         with urllib.request.urlopen(req, timeout=8) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        latest_tag = data.get("tag_name", "").lstrip("v")
-        appimage_url = ""
-        for asset in data.get("assets", []):
-            if asset.get("name", "").endswith(".AppImage"):
-                appimage_url = asset.get("browser_download_url", "")
-                break
+            latest_tag = resp.read().decode("utf-8").strip().lstrip("v")
+        appimage_url = f"https://github.com/{GITHUB_REPO}/releases/download/v{latest_tag}/MindBlowing-Studio-x86_64.AppImage"
         return {
             "ok": True,
             "current_version": APP_VERSION,
             "latest_version": latest_tag,
             "update_available": bool(latest_tag and latest_tag != APP_VERSION),
             "appimage_url": appimage_url,
-            "release_url": data.get("html_url", ""),
+            "release_url": f"https://github.com/{GITHUB_REPO}/releases/tag/v{latest_tag}",
         }
     except Exception as exc:
         return {"ok": False, "error": str(exc), "current_version": APP_VERSION}
