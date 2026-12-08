@@ -51,6 +51,8 @@ def build_shader_presets() -> dict[str, list[str]]:
             "~~/shaders/Anime4K_Restore_CNN_S.glsl",
             "~~/shaders/Anime4K_Upscale_CNN_x2_S.glsl",
         ],
+        "psychedelic": [str(ROOT_DIR / "configs" / "mpv" / "shaders" / "psychedelic-kaleido.glsl")],
+        "anaglyph3d": [str(ROOT_DIR / "configs" / "mpv" / "shaders" / "anaglyph-depth-3d.glsl")],
         "none": [],
     }
 
@@ -102,6 +104,15 @@ def detect_system() -> dict:
             pass
 
     ytdlp_path = shutil.which("yt-dlp") or ""
+    default_sink = ""
+    bluetooth_active = False
+    if has_cmd("pactl"):
+        try:
+            default_sink = subprocess.check_output(["pactl", "get-default-sink"], text=True, stderr=subprocess.DEVNULL).strip()
+            bluetooth_active = "bluez" in default_sink.lower()
+        except Exception:
+            pass
+
     return {
         "version": APP_VERSION,
         "running_appimage": bool(os.environ.get("APPIMAGE")),
@@ -112,6 +123,8 @@ def detect_system() -> dict:
         "desktop": desktop,
         "gpu_info": gpu_info,
         "gpu_tier": gpu_tier,
+        "default_sink": default_sink,
+        "bluetooth_active": bluetooth_active,
         "mpv_active": mpv_ipc_send(["get_property", "pid"]),
         "tools": {
             "mpv": has_cmd("mpv"),
@@ -287,6 +300,10 @@ def launch_tool(tool: str) -> dict:
     if tool == "butterchurn":
         subprocess.Popen(["xdg-open", "https://butterchurnviz.com/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True}
+    if tool == "shaderamp":
+        ext_dir = ROOT_DIR / "repos" / "ArthurTent-ShaderAmp"
+        subprocess.Popen(["xdg-open", str(ext_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"ok": True, "message": f"Load unpacked Chrome/Firefox extension from: {ext_dir}"}
     if tool == "downloads_dir":
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
         subprocess.Popen(["xdg-open", str(DOWNLOAD_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

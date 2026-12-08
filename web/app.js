@@ -58,6 +58,7 @@ function renderHardwareProfile() {
   const items = [
     `Display: ${s.display_server} (${s.desktop})`,
     `GPU: ${s.gpu_info} [${s.gpu_tier}]`,
+    `Audio Output: ${s.bluetooth_active ? "Bluetooth Speaker" : "PipeWire Sink"} (${s.default_sink || "default"})`,
     `Kernel: ${s.kernel}`,
     `mpv: ${s.tools.mpv ? "Ready" : "Missing"} | yt-dlp: ${s.tools["yt-dlp"] ? "Ready" : "Missing"}`,
     `EasyEffects: ${s.tools.easyeffects ? "Ready" : "Missing"} | cava: ${s.tools.cava ? "Ready" : "Missing"}`,
@@ -172,7 +173,7 @@ function bindStudio() {
         body: JSON.stringify({ tool: btn.dataset.tool })
       });
       const data = await res.json();
-      showStudioStatus(data.ok ? `Launched ${btn.dataset.tool}.` : `Error: ${data.error}`);
+      showStudioStatus(data.ok ? (data.message || `Launched ${btn.dataset.tool}.`) : `Error: ${data.error}`);
     });
   });
 }
