@@ -14,6 +14,7 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Shader;
 import android.media.audiofx.BassBoost;
+import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.Virtualizer;
@@ -27,21 +28,23 @@ import android.view.WindowManager;
 
 public class MindBlowingAudioService extends Service {
     public static final String ACTION_APPLY_MODE = "com.mindblowing.studio.APPLY_MODE";
-    public static final String ACTION_APPLY_VIDEO = "com.mindblowing.studio.APPLY_VIDEO";
     public static final String ACTION_STOP = "com.mindblowing.studio.STOP";
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_VIDEO = "video";
+    public static final String EXTRA_BOOST = "boost";
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
-    private static String activeMode = "clear";
+    private static String activeMode = "woofer200";
     private static String activeVideo = "normal";
+    private static int boostPercent = 160;
     private static boolean running = false;
 
     private Equalizer equalizer;
     private BassBoost bassBoost;
     private Virtualizer virtualizer;
     private LoudnessEnhancer loudness;
+    private DynamicsProcessing dynamics;
 
     private WindowManager windowManager;
     private VideoOverlayView overlayView;
@@ -61,6 +64,7 @@ public class MindBlowingAudioService extends Service {
 
     public static String getActiveMode() { return activeMode; }
     public static String getActiveVideo() { return activeVideo; }
+    public static int getBoostPercent() { return boostPercent; }
     public static boolean isRunning() { return running; }
 
     @Override
@@ -83,8 +87,15 @@ public class MindBlowingAudioService extends Service {
             virtualizer.setEnabled(true);
             loudness = new LoudnessEnhancer(0);
             loudness.setEnabled(true);
-        } catch (Throwable ignored) {
-        }
+            if (Build.VERSION.SDK_INT >= 28) {
+                DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
+                    true, 4, true, 2, true, 4, true
+                );
+                dynamics = new DynamicsProcessing(0, 0, cfg.build());
+                dynamics.setEnabled(true);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -93,6 +104,10 @@ public class MindBlowingAudioService extends Service {
             if (ACTION_STOP.equals(intent.getAction())) {
                 stopSelf();
                 return START_NOT_STICKY;
+            }
+            if (intent.hasExtra(EXTRA_BOOST)) {
+                boostPercent = Math.max(100, Math.min(200, intent.getIntExtra(EXTRA_BOOST, 160)));
+                applyPreset(activeMode);
             }
             String mode = intent.getStringExtra(EXTRA_MODE);
             if (mode != null && !mode.isEmpty()) applyPreset(mode);
@@ -116,35 +131,50 @@ public class MindBlowingAudioService extends Service {
             if (bassBoost != null) bassBoost.setEnabled(enabled);
             if (virtualizer != null) virtualizer.setEnabled(enabled);
             if (loudness != null) loudness.setEnabled(enabled);
+            if (dynamics != null) dynamics.setEnabled(enabled);
 
-            if ("clear".equals(mode)) {
-                setFx(400, 450, 500);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.65) : (short) (max * 0.25));
+            // Map 100%..200% boost slider to 0..1400 mB LoudnessEnhancer gain
+            int extraGainMb = Math.round(((boostPercent - 100) / 100.0f) * 1400.0f);
+
+            if ("woofer200".equals(mode)) {
+                setFx(1000, 650, Math.max(850, extraGainMb));
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0) ? max : (i == 1 ? (short) (max * 0.75) : (i >= bands - 2 ? (short) (max * 0.7) : (short) (max * 0.25)));
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("clear".equals(mode)) {
+                setFx(450, 450, Math.max(450, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.65) : (short) (max * 0.3));
             } else if ("deep".equals(mode)) {
-                setFx(900, 400, 350);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.95) : (i == 1 ? (short) (max * 0.55) : (short) 0));
+                setFx(950, 400, Math.max(500, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.95) : (i == 1 ? (short) (max * 0.65) : (short) (max * 0.15)));
             } else if ("heavy".equals(mode)) {
-                setFx(1000, 650, 750);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.9) : (i == bands - 1 ? (short) (max * 0.6) : (short) (max * 0.2)));
+                setFx(1000, 650, Math.max(800, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.95) : (i == bands - 1 ? (short) (max * 0.65) : (short) (max * 0.2)));
             } else if ("spatial".equals(mode)) {
-                setFx(350, 950, 300);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
+                setFx(400, 950, Math.max(350, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.3));
             } else if ("vocal".equals(mode)) {
-                setFx(150, 250, 450);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.6) : (short) (min * 0.2));
+                setFx(200, 250, Math.max(500, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.7) : (short) (min * 0.15));
             } else if ("club".equals(mode)) {
-                setFx(800, 800, 650);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.85) : (short) (max * 0.15));
-            } else if ("loudness".equals(mode)) {
-                setFx(550, 400, 950);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.45));
+                setFx(850, 850, Math.max(700, extraGainMb));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.9) : (short) (max * 0.2));
             } else {
                 setFx(0, 0, 0);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) 0);
             }
+
+            // Anti-clipping Limiter on API 28+ so 200% boost stays crystal clear on small speakers
+            if (Build.VERSION.SDK_INT >= 28 && dynamics != null && enabled) {
+                DynamicsProcessing.Limiter lim = new DynamicsProcessing.Limiter(
+                    true, true, 0, 1.0f, 35.0f, 4.0f, -0.5f, 2.0f
+                );
+                dynamics.setLimiterAllChannelsTo(lim);
+            }
+
             updateNotification();
-        } catch (Throwable ignored) {
-        }
+        } catch (Throwable ignored) {}
     }
 
     private void applyVideoMode(String video) {
@@ -255,7 +285,7 @@ public class MindBlowingAudioService extends Service {
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
 
-        return b.setContentTitle("MindBlowing Studio Active")
+        return b.setContentTitle("MindBlowing Studio (" + boostPercent + "% Boost)")
             .setContentText("Audio: " + activeMode.toUpperCase() + " | Video: " + activeVideo.toUpperCase())
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentIntent(openPi)
@@ -279,6 +309,7 @@ public class MindBlowingAudioService extends Service {
         if (bassBoost != null) bassBoost.release();
         if (virtualizer != null) virtualizer.release();
         if (loudness != null) loudness.release();
+        if (dynamics != null) dynamics.release();
         super.onDestroy();
     }
 

@@ -65,6 +65,21 @@ async function triggerPlayOrSwitch(liveOnly = false) {
 }
 
 function bindStudio() {
+  const volSlider = document.getElementById("volume-slider");
+  const volVal = document.getElementById("volume-val");
+  volSlider.addEventListener("input", () => {
+    volVal.textContent = `${volSlider.value}%`;
+  });
+  volSlider.addEventListener("change", async () => {
+    const res = await fetch("/api/set-volume", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ percent: parseInt(volSlider.value, 10) })
+    });
+    const data = await res.json();
+    showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+  });
+
   document.getElementById("stop-engine-btn").addEventListener("click", async () => {
     await fetch("/api/stop-engine", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
     showStudioStatus("Background engine stopped. You can close this window.");

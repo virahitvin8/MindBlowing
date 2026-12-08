@@ -46,6 +46,13 @@
       padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12);
       border: 1px solid #10b981; color: #a7f3d0; font-size: 0.84rem; margin-bottom: 12px;
     }
+    .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .pct-pill {
+      min-width: 54px; text-align: center; font-weight: 700; font-size: 0.9rem;
+      color: var(--accent); background: var(--surface2); padding: 4px 8px; border-radius: 8px;
+      border: 1px solid var(--border);
+    }
     .btn-stop {
       width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
       background: rgba(239, 68, 68, 0.14); color: #fecaca; font-weight: 700; font-size: 0.9rem;
@@ -55,24 +62,28 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v1.6.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v1.7.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
-    Audio: CLEAR | Video: NORMAL (active across YouTube, Chrome, VLC &amp; Bluetooth)
+    Audio: WOOFER200 (160%) | Video: NORMAL (Anti-Clipping Limiter Active)
   </div>
 
   <div class="card">
-    <h2>1. System-Wide Audio Modes</h2>
-    <p class="sub">Applies in the background to all apps &amp; Bluetooth speakers.</p>
+    <h2>1. Max Volume &amp; Woofer Boost (Up to 200%)</h2>
+    <p class="sub">Boosts sub-bass vibration + crystal vocal clarity with anti-clipping Limiter for small/Bluetooth speakers.</p>
+    <div class="slider-row">
+      <input id="boost-slider" type="range" min="100" max="200" step="5" value="160" />
+      <span id="boost-val" class="pct-pill">160%</span>
+    </div>
     <div class="mode-grid" id="fx-chips">
-      <button class="chip active" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
+      <button class="chip active" data-fx="woofer200">Woofer 200% + Crystal<small>Max sub-bass vibration + clear vocals</small></button>
+      <button class="chip" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
       <button class="chip" data-fx="deep">Deep Audio<small>Sub-bass warmth &amp; depth</small></button>
       <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
       <button class="chip" data-fx="spatial">3D Spatial<small>Wide virtual surround stage</small></button>
       <button class="chip" data-fx="vocal">Vocal / Podcast<small>Midrange clarity boost</small></button>
       <button class="chip" data-fx="club">Psychedelic Club<small>V-curve bass + sparkle</small></button>
-      <button class="chip" data-fx="loudness">Max Loudness<small>Dynamic gain boost</small></button>
       <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
@@ -93,8 +104,17 @@
   <button id="stop-btn" class="btn-stop">Stop Background Engine</button>
 
   <script>
-    const VERSION = "1.6.0";
+    const VERSION = "1.7.0";
     const statusEl = document.getElementById("status");
+    const slider = document.getElementById("boost-slider");
+    const valEl = document.getElementById("boost-val");
+
+    slider.addEventListener("input", () => {
+      valEl.textContent = `${slider.value}%`;
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
+      }
+    });
 
     document.querySelectorAll("#fx-chips .chip").forEach((c) => {
       c.addEventListener("click", () => {

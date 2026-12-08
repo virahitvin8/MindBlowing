@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        startAudioService("clear", null);
+        startAudioService("woofer200", null, 160);
 
         webView = new WebView(this);
         WebSettings ws = webView.getSettings();
@@ -39,11 +39,12 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/index.html");
     }
 
-    private void startAudioService(String audioMode, String videoMode) {
+    private void startAudioService(String audioMode, String videoMode, Integer boostPct) {
         Intent svc = new Intent(this, MindBlowingAudioService.class);
         svc.setAction(MindBlowingAudioService.ACTION_APPLY_MODE);
         if (audioMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_MODE, audioMode);
         if (videoMode != null) svc.putExtra(MindBlowingAudioService.EXTRA_VIDEO, videoMode);
+        if (boostPct != null) svc.putExtra(MindBlowingAudioService.EXTRA_BOOST, boostPct);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
@@ -54,8 +55,14 @@ public class MainActivity extends Activity {
     public class AudioFXBridge {
         @JavascriptInterface
         public String applyPreset(String mode) {
-            startAudioService(mode, null);
-            return "Audio: " + mode.toUpperCase() + " | Video: " + MindBlowingAudioService.getActiveVideo().toUpperCase();
+            startAudioService(mode, null, null);
+            return "Audio: " + mode.toUpperCase() + " (" + MindBlowingAudioService.getBoostPercent() + "%) | Video: " + MindBlowingAudioService.getActiveVideo().toUpperCase();
+        }
+
+        @JavascriptInterface
+        public String setBoostPercent(int pct) {
+            startAudioService(null, null, pct);
+            return "Volume & Woofer Boost: " + pct + "% (Anti-Clipping Limiter Active)";
         }
 
         @JavascriptInterface
@@ -68,8 +75,8 @@ public class MainActivity extends Activity {
                 });
                 return "Grant 'Display over other apps' permission, then tap Video Mode again.";
             }
-            startAudioService(null, video);
-            return "Audio: " + MindBlowingAudioService.getActiveMode().toUpperCase() + " | Video: " + video.toUpperCase();
+            startAudioService(null, video, null);
+            return "Audio: " + MindBlowingAudioService.getActiveMode().toUpperCase() + " (" + MindBlowingAudioService.getBoostPercent() + "%) | Video: " + video.toUpperCase();
         }
 
         @JavascriptInterface

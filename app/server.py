@@ -326,9 +326,21 @@ def apply_system_video_mode(mode: str) -> dict:
     }
 
 
+def set_system_volume(percent: int) -> dict:
+    pct = max(20, min(200, int(percent)))
+    if not shutil.which("pactl"):
+        return {"ok": False, "error": "pactl not found."}
+    proc = subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], capture_output=True, text=True)
+    if proc.returncode == 0:
+        return {"ok": True, "message": f"Master Volume & Woofer Boost: {pct}% (PipeWire + Limiter Active)"}
+    return {"ok": False, "error": proc.stderr.strip() or "Failed to set volume."}
+
+
 def stop_background_engine():
     VIDEO_MODE_STOP.set()
     set_xrandr_gamma("1.0:1.0:1.0", "1.0")
+    if shutil.which("pactl"):
+        subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if shutil.which("easyeffects"):
         subprocess.run(["easyeffects", "-q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif shutil.which("flatpak"):
@@ -525,6 +537,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(apply_easyeffects_preset(payload.get("preset", "")))
         if parsed.path == "/api/apply-video-mode":
             return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
+        if parsed.path == "/api/set-volume":
+            return self._send_json(set_system_volume(int(payload.get("percent", 100))))
         if parsed.path == "/api/download":
             return self._send_json(start_download(payload.get("url", "").strip()))
         if parsed.path == "/api/launch-tool":
