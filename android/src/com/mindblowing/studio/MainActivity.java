@@ -211,6 +211,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String setCalibration(int bassPct, int midPct, int treblePct) {
+            Intent svc = new Intent(MainActivity.this, MindBlowingAudioService.class);
+            svc.setAction(MindBlowingAudioService.ACTION_APPLY_MODE);
+            svc.putExtra(MindBlowingAudioService.EXTRA_CAL_BASS, bassPct);
+            svc.putExtra(MindBlowingAudioService.EXTRA_CAL_MID, midPct);
+            svc.putExtra(MindBlowingAudioService.EXTRA_CAL_TREBLE, treblePct);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+            else startService(svc);
+            return "Calibration Applied — Bass: " + bassPct + "% | Clarity: " + midPct + "% | Sparkle: " + treblePct + "%";
+        }
+
+        @JavascriptInterface
         public String stopEngine() {
             stopService(new Intent(MainActivity.this, MindBlowingAudioService.class));
             return "Background Audio & Video Engine stopped.";

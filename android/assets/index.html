@@ -46,14 +46,18 @@
       padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12);
       border: 1px solid #10b981; color: #a7f3d0; font-size: 0.82rem; margin-bottom: 12px;
     }
-    .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .slider-lbl { min-width: 78px; font-size: 0.78rem; color: var(--muted); }
     input[type="range"] { flex: 1; accent-color: var(--accent); }
     .pct-pill {
-      min-width: 54px; text-align: center; font-weight: 700; font-size: 0.9rem;
+      min-width: 50px; text-align: center; font-weight: 700; font-size: 0.85rem;
       color: var(--accent); background: var(--surface2); padding: 4px 8px; border-radius: 8px;
       border: 1px solid var(--border);
     }
-    #sound3d { width: 100%; height: 130px; background: #07090f; border-radius: 10px; border: 1px solid var(--border); display: block; }
+    #viz-gl {
+      width: 100%; height: 180px; border-radius: 10px; border: 1px solid var(--border);
+      display: block; margin-top: 8px; background: #000;
+    }
     .btn-stop {
       width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ef4444;
       background: rgba(239, 68, 68, 0.14); color: #fecaca; font-weight: 700; font-size: 0.9rem;
@@ -63,7 +67,7 @@
 <body>
   <div class="header">
     <h1>MindBlowing Studio</h1>
-    <button id="update-btn" class="badge">v2.1.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v2.2.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
@@ -71,50 +75,66 @@
   </div>
 
   <div class="card">
-    <h2>1. Max Volume &amp; Woofer Boost (Up to 200%)</h2>
-    <p class="sub">Boosts sub-bass vibration + crystal vocal clarity with anti-clipping Limiter.</p>
+    <h2>1. Vibe, Energy &amp; 200% Woofer Audio Modes</h2>
+    <p class="sub">Boosts energy, punchy sub-bass &amp; crystal vocals across YouTube, Spotify, Chrome &amp; Bluetooth.</p>
     <div class="slider-row">
+      <span class="slider-lbl">Master Boost</span>
       <input id="boost-slider" type="range" min="100" max="200" step="5" value="160" />
       <span id="boost-val" class="pct-pill">160%</span>
     </div>
     <div class="mode-grid" id="fx-chips">
+      <button class="chip" data-fx="upbeat">Upbeat Party Energy<small>Punchy kick + bright hype highs</small></button>
+      <button class="chip" data-fx="hyper">Hyper Psychedelic<small>Max energy + wide 3D stage</small></button>
+      <button class="chip" data-fx="chill">Chill / Mellow Haze<small>Warm rolling bass + smooth highs</small></button>
       <button class="chip active" data-fx="woofer200">Woofer 200% + Crystal<small>Max sub-bass + clear vocals</small></button>
       <button class="chip" data-fx="theater3d">Theater 3D Sound<small>Dolby hall + 360° surround</small></button>
-      <button class="chip" data-fx="clear">Clear Audio<small>Crisp vocals &amp; balanced highs</small></button>
-      <button class="chip" data-fx="deep">Deep Audio<small>Sub-bass warmth &amp; depth</small></button>
       <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
-      <button class="chip" data-fx="spatial">3D Spatial<small>Wide virtual surround stage</small></button>
-      <button class="chip" data-fx="vocal">Vocal / Podcast<small>Midrange clarity boost</small></button>
       <button class="chip" data-fx="harman_oe">AutoEq Over-Ear<small>Harman target calibration</small></button>
-      <button class="chip" data-fx="harman_ie">AutoEq In-Ear<small>IEM sub-bass + clarity</small></button>
-      <button class="chip" data-fx="crossfeed">Binaural Crossfeed<small>Natural headphone stage</small></button>
-      <button class="chip" data-fx="hall">Concert Hall<small>3D acoustic room reverb</small></button>
       <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
 
   <div class="card">
     <h2>2. System-Wide Video Modes &amp; Glow Screen</h2>
-    <p class="sub">Glow Screen wraps all 4 edges in music-reactive RGB/all-color light while YouTube plays in the middle.</p>
+    <p class="sub">Liquid Neon Waves appear around screen edges ONLY when music is playing.</p>
     <button id="glow-btn" class="chip" style="width:100%;margin-bottom:8px;border-color:var(--accent3);text-align:center;">RGB / Full-Color Glow Screen: OFF</button>
     <div class="mode-grid" id="video-chips">
       <button class="chip" data-video="psychedelic">Psychedelic Hue<small>Animated rainbow pulse</small></button>
       <button class="chip" data-video="neon">Neon Glow<small>Cyan-magenta studio tint</small></button>
       <button class="chip" data-video="anaglyph3d">3D Anaglyph Tint<small>Red/Cyan stereo wash</small></button>
-      <button class="chip" data-video="cinema">Cinema Warm<small>Warm amber film grade</small></button>
       <button class="chip" data-video="imax">IMAX Film Grade<small>Kodak Vision3 contrast</small></button>
-      <button class="chip" data-video="crisp">Crisp Daylight<small>Cool clarity boost</small></button>
+      <button class="chip" data-video="cinema">Cinema Warm<small>Warm amber film grade</small></button>
       <button class="chip active" data-video="normal">Normal / Off<small>Remove video overlay</small></button>
     </div>
   </div>
 
   <div class="card">
-    <h2>3. Psychedelic WebGL Visualizers &amp; Calibration</h2>
-    <div class="mode-grid">
-      <button class="chip ext-btn" data-url="https://hydra.ojack.xyz/">Hydra Video Synth<small>WebGL kaleidoscopes</small></button>
-      <button class="chip ext-btn" data-url="https://butterchurnviz.com/">Butterchurn MilkDrop<small>WebGL2 psychedelic presets</small></button>
-      <button class="chip ext-btn" data-url="https://cables.gl/">Cables.gl Visuals<small>Interactive WebGL patches</small></button>
-      <button class="chip ext-btn" data-url="https://autoeq.app/">AutoEq Headphone DB<small>Headphone EQ optimizer</small></button>
+    <h2>3. Built-In Psychedelic WebGL Visualizer &amp; Calibration</h2>
+    <p class="sub">Runs natively inside the app — tap a shader or tune your speakers live.</p>
+    <div class="mode-grid" id="viz-chips">
+      <button class="chip active" data-viz="0">Hypnotic Tunnel<small>3D neon vortex shader</small></button>
+      <button class="chip" data-viz="1">Liquid Plasma<small>Flowing psychedelic waves</small></button>
+      <button class="chip" data-viz="2">Kaleidoscope<small>6-fold fractal symmetry</small></button>
+      <button class="chip" id="viz-toggle">Pause Visualizer<small>Toggle WebGL canvas</small></button>
+    </div>
+    <canvas id="viz-gl"></canvas>
+
+    <div style="margin-top:12px;">
+      <div class="slider-row">
+        <span class="slider-lbl">Sub-Bass</span>
+        <input id="cal-bass" type="range" min="0" max="100" value="80" />
+        <span id="cal-bass-val" class="pct-pill">80%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-lbl">Clarity</span>
+        <input id="cal-mid" type="range" min="0" max="100" value="65" />
+        <span id="cal-mid-val" class="pct-pill">65%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-lbl">Sparkle</span>
+        <input id="cal-treble" type="range" min="0" max="100" value="75" />
+        <span id="cal-treble-val" class="pct-pill">75%</span>
+      </div>
     </div>
   </div>
 
@@ -146,13 +166,6 @@
       });
     });
 
-    document.getElementById("stop-btn").addEventListener("click", () => {
-      if (window.AndroidAudioFX) {
-        statusEl.textContent = window.AndroidAudioFX.stopEngine();
-        document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
-      }
-    });
-
     let glowOn = false;
     const glowBtn = document.getElementById("glow-btn");
     glowBtn.addEventListener("click", () => {
@@ -162,14 +175,94 @@
       if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setGlowScreen(glowOn);
     });
 
-    document.getElementById("update-btn").addEventListener("click", () => {
-      if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
+    // Live Calibration Sliders
+    const cb = document.getElementById("cal-bass"), cm = document.getElementById("cal-mid"), ct = document.getElementById("cal-treble");
+    function applyCal() {
+      document.getElementById("cal-bass-val").textContent = `${cb.value}%`;
+      document.getElementById("cal-mid-val").textContent = `${cm.value}%`;
+      document.getElementById("cal-treble-val").textContent = `${ct.value}%`;
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = window.AndroidAudioFX.setCalibration(parseInt(cb.value, 10), parseInt(cm.value, 10), parseInt(ct.value, 10));
+      }
+    }
+    [cb, cm, ct].forEach((el) => el.addEventListener("input", applyCal));
+
+    // Built-in WebGL Psychedelic Visualizer (works 100% offline inside app)
+    const canvas = document.getElementById("viz-gl");
+    const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+    let vizMode = 0, vizRunning = true, uTime, uRes, uMode;
+    if (gl) {
+      const vs = `attribute vec2 p; void main(){ gl_Position=vec4(p,0.0,1.0); }`;
+      const fs = `precision mediump float;
+        uniform float uTime; uniform vec2 uRes; uniform int uMode;
+        vec3 pal(float t){ return 0.5+0.5*cos(6.2831*(t+vec3(0.0,0.33,0.67))); }
+        void main(){
+          vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
+          float r = length(uv); float a = atan(uv.y, uv.x);
+          vec3 col = vec3(0.0);
+          if(uMode==0){
+            float v = sin(12.0/(r+0.15) - uTime*3.5 + sin(a*6.0+uTime));
+            col = pal(r*0.8 - uTime*0.25 + v*0.15) * (0.4 + 0.6*abs(v));
+          } else if(uMode==1){
+            float v = sin(uv.x*5.0+uTime*2.0) + sin(uv.y*5.0-uTime*1.7) + sin((uv.x+uv.y)*4.0+uTime);
+            col = pal(v*0.25 + uTime*0.2);
+          } else {
+            float seg = 3.14159/3.0; a = abs(mod(a+uTime*0.4, seg)-seg*0.5);
+            vec2 k = vec2(cos(a), sin(a))*r;
+            float v = sin(k.x*14.0 - uTime*3.0)*cos(k.y*14.0 + uTime*2.5);
+            col = pal(r*1.2 - uTime*0.3 + v*0.2);
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }`;
+      const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, mk(gl.VERTEX_SHADER, vs));
+      gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr); gl.useProgram(pr);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, "p");
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      uTime = gl.getUniformLocation(pr, "uTime");
+      uRes = gl.getUniformLocation(pr, "uRes");
+      uMode = gl.getUniformLocation(pr, "uMode");
+      function loop(t) {
+        if (vizRunning) {
+          canvas.width = canvas.clientWidth || 320;
+          canvas.height = canvas.clientHeight || 180;
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.uniform1f(uTime, t * 0.001);
+          gl.uniform2f(uRes, canvas.width, canvas.height);
+          gl.uniform1i(uMode, vizMode);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    document.querySelectorAll("#viz-chips .chip[data-viz]").forEach((c) => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll("#viz-chips .chip[data-viz]").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        vizMode = parseInt(c.dataset.viz, 10);
+      });
+    });
+    document.getElementById("viz-toggle").addEventListener("click", (e) => {
+      vizRunning = !vizRunning;
+      e.currentTarget.innerHTML = vizRunning ? "Pause Visualizer<small>Toggle WebGL canvas</small>" : "Resume Visualizer<small>Toggle WebGL canvas</small>";
     });
 
-    document.querySelectorAll(".ext-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        if (window.AndroidAudioFX) window.AndroidAudioFX.openExternalUrl(b.dataset.url);
-      });
+    document.getElementById("stop-btn").addEventListener("click", () => {
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = window.AndroidAudioFX.stopEngine();
+        document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
+      }
+    });
+
+    document.getElementById("update-btn").addEventListener("click", () => {
+      if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
     });
   </script>
 </body>

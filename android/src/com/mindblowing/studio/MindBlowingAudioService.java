@@ -36,6 +36,9 @@ public class MindBlowingAudioService extends Service {
     public static final String EXTRA_VIDEO = "video";
     public static final String EXTRA_BOOST = "boost";
     public static final String EXTRA_GLOW = "glow";
+    public static final String EXTRA_CAL_BASS = "cal_bass";
+    public static final String EXTRA_CAL_MID = "cal_mid";
+    public static final String EXTRA_CAL_TREBLE = "cal_treble";
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
@@ -132,6 +135,13 @@ public class MindBlowingAudioService extends Service {
             if (intent.hasExtra(EXTRA_GLOW)) {
                 applyGlowMode(intent.getBooleanExtra(EXTRA_GLOW, false));
             }
+            if (intent.hasExtra(EXTRA_CAL_BASS)) {
+                applyCustomCalibration(
+                    intent.getIntExtra(EXTRA_CAL_BASS, 50),
+                    intent.getIntExtra(EXTRA_CAL_MID, 50),
+                    intent.getIntExtra(EXTRA_CAL_TREBLE, 50)
+                );
+            }
         }
         return START_STICKY;
     }
@@ -184,6 +194,25 @@ public class MindBlowingAudioService extends Service {
             } else if ("crossfeed".equals(mode)) {
                 setFx(300, 850, Math.max(350, extraGainMb));
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
+            } else if ("upbeat".equals(mode)) {
+                setFx(850, 750, Math.max(850, extraGainMb));
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0 || i == 1) ? (short) (max * 0.85) : (i >= bands - 2 ? (short) (max * 0.9) : (short) (max * 0.5));
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("hyper".equals(mode)) {
+                setFx(950, 950, Math.max(950, extraGainMb));
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i == 0 || i == bands - 1) ? max : (short) (max * 0.45);
+                    equalizer.setBandLevel(i, lvl);
+                }
+            } else if ("chill".equals(mode)) {
+                setFx(800, 700, Math.max(400, extraGainMb));
+                if (reverb != null) { reverb.setEnabled(true); reverb.setPreset(PresetReverb.PRESET_MEDIUMHALL); }
+                for (short i = 0; i < bands; i++) {
+                    short lvl = (i <= 1) ? (short) (max * 0.85) : (i >= bands - 1 ? (short) (max * 0.15) : (short) (max * 0.35));
+                    equalizer.setBandLevel(i, lvl);
+                }
             } else if ("hall".equals(mode)) {
                 setFx(500, 900, Math.max(500, extraGainMb));
                 if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEROOM);
@@ -219,6 +248,28 @@ public class MindBlowingAudioService extends Service {
                 dynamics.setLimiterAllChannelsTo(lim);
             }
 
+            updateNotification();
+        } catch (Throwable ignored) {}
+    }
+
+    private void applyCustomCalibration(int bassPct, int midPct, int treblePct) {
+        try {
+            if (equalizer == null) initEffects();
+            short bands = equalizer != null ? equalizer.getNumberOfBands() : 0;
+            short[] range = equalizer != null ? equalizer.getBandLevelRange() : new short[]{-1500, 1500};
+            short min = range[0];
+            short max = range[1];
+            if (equalizer != null) equalizer.setEnabled(true);
+            if (bassBoost != null) {
+                bassBoost.setEnabled(true);
+                bassBoost.setStrength((short) Math.min(1000, bassPct * 10));
+            }
+            for (short i = 0; i < bands; i++) {
+                int pct = (i <= 1) ? bassPct : (i >= bands - 2 ? treblePct : midPct);
+                short lvl = (short) (min + ((pct / 100.0f) * (max - min)));
+                equalizer.setBandLevel(i, lvl);
+            }
+            activeMode = "custom";
             updateNotification();
         } catch (Throwable ignored) {}
     }
