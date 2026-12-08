@@ -21,17 +21,18 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y rsync curl libfuse2t64 zip
 
-      - name: Setup Android SDK for APK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 35 & Build Tools 35.0.0
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Ensure Android SDK 35 & Build Tools 35.0.0
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Linux AppImage
         run: ./scripts/build-appimage.sh
 
       - name: Build Android APK
-        run: ANDROID_HOME="$ANDROID_SDK_ROOT" ./scripts/build-apk.sh
+        run: ANDROID_HOME="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" ./scripts/build-apk.sh
 
       - name: Read VERSION
         id: ver
