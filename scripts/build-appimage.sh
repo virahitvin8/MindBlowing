@@ -40,7 +40,7 @@ cat > "$APPDIR/mindblowing.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=MindBlowing Studio
+Name=MindBlowing
 Comment=Linux Audio-Visual Enhancer, Shaders, PipeWire DSP & Visualizers
 Exec=AppRun
 Icon=mindblowing

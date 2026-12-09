@@ -46,7 +46,7 @@ public class MindBlowingAudioService extends Service {
     private static final String CHANNEL_ID = "mindblowing_audio_engine";
     private static final int NOTIF_ID = 101;
 
-    private static String activeMode = "clear";
+    private static String activeMode = "flat";
     private static String activeVideo = "normal";
     private static int boostPercent = 0;
     private static boolean glowEnabled = false;
@@ -141,13 +141,13 @@ public class MindBlowingAudioService extends Service {
     private void initEffects() {
         try {
             equalizer = new Equalizer(0, 0);
-            equalizer.setEnabled(true);
+            equalizer.setEnabled(false);
             bassBoost = new BassBoost(0, 0);
-            bassBoost.setEnabled(true);
+            bassBoost.setEnabled(false);
             virtualizer = new Virtualizer(0, 0);
-            virtualizer.setEnabled(true);
+            virtualizer.setEnabled(false);
             loudness = new LoudnessEnhancer(0);
-            loudness.setEnabled(true);
+            loudness.setEnabled(false);
             reverb = new PresetReverb(0, 0);
             reverb.setPreset(PresetReverb.PRESET_NONE);
             reverb.setEnabled(false);
@@ -157,7 +157,7 @@ public class MindBlowingAudioService extends Service {
                     true, 4, true, 2, true, 4, true
                 );
                 dynamics = new DynamicsProcessing(0, 0, cfg.build());
-                dynamics.setEnabled(true);
+                dynamics.setEnabled(false);
             }
         } catch (Throwable ignored) {}
     }
@@ -200,93 +200,95 @@ public class MindBlowingAudioService extends Service {
             short min = range[0];
             short max = range[1];
 
-            boolean enabled = !"flat".equals(mode);
-            if (equalizer != null) equalizer.setEnabled(enabled);
-            if (bassBoost != null) bassBoost.setEnabled(enabled);
-            if (virtualizer != null) virtualizer.setEnabled(enabled);
-            if (loudness != null) loudness.setEnabled(enabled && boostPercent > 0);
-            if (dynamics != null) dynamics.setEnabled(enabled && boostPercent > 0);
+            boolean eqEnabled = !"flat".equals(mode);
+            boolean anyProcessing = eqEnabled || boostPercent > 0;
+            if (equalizer != null) equalizer.setEnabled(eqEnabled);
+            if (bassBoost != null) bassBoost.setEnabled(eqEnabled);
+            if (virtualizer != null) virtualizer.setEnabled(eqEnabled);
+            if (loudness != null) loudness.setEnabled(boostPercent > 0);
+            if (dynamics != null) dynamics.setEnabled(anyProcessing);
             if (reverb != null) reverb.setEnabled("theater3d".equals(mode) || "hall".equals(mode));
 
-            // Volume Boost is completely separate (0% = 0 mB untouched quality, 100% = 850 mB max)
+            // Master Volume Boost is completely independent (0% = 0 mB untouched quality, 100% = 850 mB max)
             int extraGainMb = Math.round((boostPercent / 100.0f) * 850.0f);
 
             if ("woofer200".equals(mode)) {
-                setFx(650, 550, extraGainMb);
+                setFx(480, 380, extraGainMb);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0) ? (short) (max * 0.45) : (i == 1 ? (short) (max * 0.62) : (i >= bands - 2 ? (short) (max * 0.55) : (short) (max * 0.25)));
+                    short lvl = (i == 0) ? (short) (max * 0.32) : (i == 1 ? (short) (max * 0.42) : (i >= bands - 2 ? (short) (max * 0.35) : (short) (max * 0.12)));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("theater3d".equals(mode)) {
-                setFx(500, 850, extraGainMb);
+                setFx(350, 720, extraGainMb);
                 if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEHALL);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.50) : (short) (max * 0.30);
+                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.34) : (short) (max * 0.16);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("harman_oe".equals(mode)) {
-                setFx(450, 450, extraGainMb);
+                setFx(300, 300, extraGainMb);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0) ? (short) (max * 0.45) : (i == bands - 1 ? (short) (max * 0.45) : (short) (max * 0.15));
+                    short lvl = (i == 0) ? (short) (max * 0.30) : (i == bands - 1 ? (short) (max * 0.28) : (short) (max * 0.08));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("harman_ie".equals(mode)) {
-                setFx(500, 400, extraGainMb);
+                setFx(350, 280, extraGainMb);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.50) : (short) (max * 0.20);
+                    short lvl = (i == 0 || i >= bands - 2) ? (short) (max * 0.32) : (short) (max * 0.10);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("crossfeed".equals(mode)) {
-                setFx(250, 750, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.20));
+                setFx(180, 620, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.12));
             } else if ("upbeat".equals(mode)) {
-                setFx(600, 650, extraGainMb);
+                setFx(420, 480, extraGainMb);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i == 1) ? (short) (max * 0.55) : (i >= bands - 2 ? (short) (max * 0.60) : (short) (max * 0.35));
+                    short lvl = (i == 0 || i == 1) ? (short) (max * 0.38) : (i >= bands - 2 ? (short) (max * 0.40) : (short) (max * 0.18));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("hyper".equals(mode)) {
-                setFx(650, 800, extraGainMb);
+                setFx(450, 680, extraGainMb);
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i == 0 || i == bands - 1) ? (short) (max * 0.60) : (short) (max * 0.35);
+                    short lvl = (i == 0 || i == bands - 1) ? (short) (max * 0.40) : (short) (max * 0.18);
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("chill".equals(mode)) {
-                setFx(550, 600, extraGainMb);
+                setFx(380, 450, extraGainMb);
                 if (reverb != null) { reverb.setEnabled(true); reverb.setPreset(PresetReverb.PRESET_MEDIUMHALL); }
                 for (short i = 0; i < bands; i++) {
-                    short lvl = (i <= 1) ? (short) (max * 0.55) : (i >= bands - 1 ? (short) (max * 0.15) : (short) (max * 0.25));
+                    short lvl = (i <= 1) ? (short) (max * 0.36) : (i >= bands - 1 ? (short) (max * 0.08) : (short) (max * 0.14));
                     equalizer.setBandLevel(i, lvl);
                 }
             } else if ("hall".equals(mode)) {
-                setFx(450, 750, extraGainMb);
+                setFx(300, 600, extraGainMb);
                 if (reverb != null) reverb.setPreset(PresetReverb.PRESET_LARGEROOM);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.28));
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.18));
             } else if ("clear".equals(mode)) {
-                setFx(350, 400, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.45) : (short) (max * 0.25));
+                setFx(220, 280, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i >= bands - 2) ? (short) (max * 0.28) : (short) (max * 0.14));
             } else if ("deep".equals(mode)) {
-                setFx(620, 350, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.50) : (i == 1 ? (short) (max * 0.55) : (short) (max * 0.15)));
+                setFx(440, 250, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0) ? (short) (max * 0.34) : (i == 1 ? (short) (max * 0.38) : (short) (max * 0.08)));
             } else if ("heavy".equals(mode)) {
-                setFx(680, 550, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.58) : (i == bands - 1 ? (short) (max * 0.45) : (short) (max * 0.20)));
+                setFx(500, 380, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i <= 1) ? (short) (max * 0.40) : (i == bands - 1 ? (short) (max * 0.28) : (short) (max * 0.10)));
             } else if ("spatial".equals(mode)) {
-                setFx(350, 850, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.25));
+                setFx(240, 720, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) (max * 0.15));
             } else if ("vocal".equals(mode)) {
-                setFx(150, 250, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.50) : (short) (min * 0.15));
+                setFx(100, 200, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i >= 1 && i <= bands - 2) ? (short) (max * 0.35) : (short) (min * 0.10));
             } else if ("club".equals(mode)) {
-                setFx(620, 700, extraGainMb);
-                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.55) : (short) (max * 0.20));
+                setFx(440, 560, extraGainMb);
+                for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (i == 0 || i == bands - 1) ? (short) (max * 0.38) : (short) (max * 0.12));
             } else {
-                setFx(0, 0, 0);
+                // "flat" / Bypass: untouched EQ, only apply extraGainMb if user explicitly raised Volume Boost
+                setFx(0, 0, extraGainMb);
                 for (short i = 0; i < bands; i++) equalizer.setBandLevel(i, (short) 0);
             }
 
-            // Anti-Crackle Multiband Compression + Strict -2.0 dBFS Limiter when Volume Boost > 0
-            if (Build.VERSION.SDK_INT >= 28 && dynamics != null && enabled && boostPercent > 0) {
+            // Anti-Crackle Multiband Compression + Strict -2.0 dBFS Limiter whenever EQ or Volume Boost is active
+            if (Build.VERSION.SDK_INT >= 28 && dynamics != null && anyProcessing) {
                 DynamicsProcessing.MbcBand mbcBass = new DynamicsProcessing.MbcBand(
                     true, 180.0f, 3.0f, 60.0f, 4.5f, -14.0f, 4.0f, -6.0f, 0.0f, 0.0f, 0.0f
                 );
@@ -306,17 +308,22 @@ public class MindBlowingAudioService extends Service {
             if (equalizer == null) initEffects();
             short bands = equalizer != null ? equalizer.getNumberOfBands() : 0;
             short[] range = equalizer != null ? equalizer.getBandLevelRange() : new short[]{-1500, 1500};
-            short min = range[0];
             short max = range[1];
             if (equalizer != null) equalizer.setEnabled(true);
             if (bassBoost != null) {
-                bassBoost.setEnabled(bassPct > 0);
-                if (bassPct > 0) bassBoost.setStrength((short) Math.min(650, Math.round(bassPct * 6.5f)));
+                bassBoost.setEnabled(bassPct > 50);
+                if (bassPct > 50) bassBoost.setStrength((short) Math.min(500, Math.round((bassPct - 50) * 9.0f)));
             }
             for (short i = 0; i < bands; i++) {
-                int pct = (i <= 1) ? Math.min(75, bassPct) : (i >= bands - 2 ? treblePct : midPct);
-                short lvl = (short) (min + ((pct / 100.0f) * (max - min)));
+                int pct = (i <= 1) ? bassPct : (i >= bands - 2 ? treblePct : midPct);
+                // Map 50% -> 0 dB neutral, 0% -> -0.25*max, 100% -> +0.42*max so tone stays clean
+                float norm = (pct - 50) / 50.0f;
+                short lvl = (short) Math.round(norm * max * (norm >= 0 ? 0.42f : 0.25f));
                 equalizer.setBandLevel(i, lvl);
+            }
+            if (loudness != null) {
+                loudness.setEnabled(boostPercent > 0);
+                loudness.setTargetGain(Math.round((boostPercent / 100.0f) * 850.0f));
             }
             if (Build.VERSION.SDK_INT >= 28 && dynamics != null) {
                 dynamics.setEnabled(true);

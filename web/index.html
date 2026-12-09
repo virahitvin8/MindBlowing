@@ -25,21 +25,22 @@
 
   <main class="container">
     <div id="studio-status" class="studio-status" style="margin-top:0;margin-bottom:1.1rem;">
-      Background PipeWire Engine Active: LoudnessCrystalEqualizer (enhancing Chrome, YouTube, VLC &amp; Bluetooth)
+      Master Boost: 0% | Audio: Bypass / Flat (Pure Original Song Quality) — select a Section 1 mode or raise Volume Boost separately
     </div>
 
     <div class="sections-grid">
       <!-- SECTION 1: SYSTEM-WIDE BACKGROUND AUDIO MODES -->
       <div class="card section-card">
         <h2>1. Woofer 200% &amp; Background Audio Modes</h2>
-        <p class="muted-text">Drives sub-bass punch + crystal vocal clarity with anti-clipping Limiter across Chrome, YouTube, VLC &amp; Bluetooth.</p>
+        <p class="muted-text">Starts at 0% Master Boost (original song quality). Pick any Section 1 mode below, then adjust Volume Boost separately.</p>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:0.8rem;">
-          <span style="font-size:0.82rem;color:var(--muted);min-width:84px;">Volume Boost</span>
+          <span style="font-size:0.82rem;color:var(--muted);min-width:104px;">Master Boost</span>
           <input id="volume-slider" type="range" min="0" max="100" step="5" value="0" style="flex:1;accent-color:var(--accent);" />
           <span id="volume-val" class="mode-chip active" style="min-width:60px;text-align:center;">+0%</span>
         </div>
         <div class="chip-grid" id="audio-chips">
-          <button class="mode-chip preset-btn active" data-preset="LoudnessCrystalEqualizer">Woofer 200% + Crystal</button>
+          <button class="mode-chip preset-btn active" data-preset="__bypass__">Bypass / Flat (Pure Quality)</button>
+          <button class="mode-chip preset-btn" data-preset="LoudnessCrystalEqualizer">Woofer 200% + Crystal</button>
           <button class="mode-chip preset-btn" data-preset="Bass Enhancing + Perfect EQ">Upbeat Party Energy</button>
           <button class="mode-chip preset-btn" data-preset="LibreAtmos Dynamic + Spatial">Hyper Psychedelic</button>
           <button class="mode-chip preset-btn" data-preset="Aurora Immersive">Chill / Mellow Haze</button>
@@ -51,7 +52,6 @@
           <button class="mode-chip preset-btn" data-preset="LibreAtmos Default">Psychedelic Club / Atmos</button>
           <button class="mode-chip preset-btn" data-preset="Analog Warmth">Analog Warmth</button>
           <button class="mode-chip preset-btn" data-preset="EFOtech MLV 04096">EFOtech Crossfeed</button>
-          <button class="mode-chip preset-btn" data-preset="__bypass__">Bypass / Flat</button>
         </div>
         <div class="tool-row" style="margin-top:0.5rem;">
           <button id="surround71-btn" class="btn btn-secondary">7.1 Virtual Surround: OFF</button>
@@ -94,23 +94,36 @@
 
       <!-- SECTION 3: MULTI-GMAIL YOUTUBE PLAYLIST LIBRARY (MAX 3) -->
       <div class="card section-card">
-        <h2>3. YouTube Music Library (Max 3 Gmail IDs)</h2>
-        <p class="muted-text">Auto-detected Chrome Gmail accounts or add up to 3 Gmail IDs + playlists to play ad-free.</p>
+        <h2>3. YTXTube Ad-Free Music &amp; Playlists (Max 5 Gmail IDs)</h2>
+        <p class="muted-text">Click a detected Chrome Gmail (no YTX login page needed) or add up to 5 Gmail IDs to view playlists &amp; music sections ad-free.</p>
         <div id="chrome-detected" class="chip-grid" style="margin-bottom:0.5rem;"></div>
         <div class="input-row" style="margin-bottom:0.5rem;">
           <input id="gmail-email" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" />
-          <input id="gmail-url" type="text" placeholder="Playlist / YT Music URL" />
-          <input id="gmail-profile" type="text" placeholder="Chrome Profile (Default)" style="max-width:140px;" />
-          <button id="gmail-add-btn" class="btn btn-secondary">Add</button>
+          <input id="gmail-url" type="text" placeholder="Optional: Playlist URL / @handle (blank = auto-sync)" />
+          <input id="gmail-profile" type="text" placeholder="Profile (Default)" style="max-width:120px;" />
+          <button id="gmail-add-btn" class="btn btn-secondary">Add &amp; Sync</button>
           <button id="gmail-sync-btn" class="btn btn-primary">Sync All</button>
+          <button id="export-sync-btn" class="btn" title="Copy sync bundle for Android MindBlowing">Sync to Phone</button>
         </div>
         <div id="gmail-accounts" class="chip-grid" style="margin-bottom:0.6rem;"></div>
+        <div id="adfree-player-bar" class="hidden" style="background:var(--surface-2);border:1px solid var(--accent);border-radius:10px;padding:0.65rem;margin-bottom:0.6rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:0.4rem;">
+            <strong id="now-playing-title" style="font-size:0.84rem;color:var(--accent);">Ad-Free Player</strong>
+            <div style="display:flex;gap:6px;">
+              <button id="prev-track-btn" class="mode-chip" style="padding:2px 8px;">Prev</button>
+              <button id="next-track-btn" class="mode-chip" style="padding:2px 8px;">Next</button>
+              <button id="mpv-track-btn" class="mode-chip" style="padding:2px 8px;">Open in mpv</button>
+            </div>
+          </div>
+          <audio id="adfree-audio" controls style="width:100%;height:34px;"></audio>
+        </div>
         <div class="chip-grid" id="library-view-tabs" style="margin-bottom:0.6rem;">
-          <button class="mode-chip active" data-lview="all">All Combined</button>
+          <button class="mode-chip active" data-lview="sections">Music Sections</button>
+          <button class="mode-chip" data-lview="all">All Songs</button>
           <button class="mode-chip" data-lview="album">By Album / Playlist</button>
           <button class="mode-chip" data-lview="account">By Gmail Account</button>
         </div>
-        <ul id="library-list" class="downloads-list" style="max-height:220px;overflow-y:auto;"></ul>
+        <ul id="library-list" class="downloads-list" style="max-height:240px;overflow-y:auto;"></ul>
       </div>
     </div>
   </main>

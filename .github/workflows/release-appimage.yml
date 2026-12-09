@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
@@ -42,7 +43,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: MindBlowing Studio v${{ steps.ver.outputs.version }}
+          name: MindBlowing v${{ steps.ver.outputs.version }}
           files: |
             dist/MindBlowing-Studio-x86_64.AppImage
             dist/MindBlowing-Studio.apk

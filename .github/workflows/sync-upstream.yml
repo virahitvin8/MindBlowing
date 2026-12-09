@@ -2,7 +2,7 @@ name: Auto-Sync Upstream YTXTube & Submodules
 
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -11,11 +11,14 @@ permissions:
 jobs:
   sync-upstream:
     runs-on: ubuntu-24.04
+    outputs:
+      updated: ${{ steps.bump.outputs.updated }}
     steps:
       - name: Checkout repository with submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull latest upstream YTXTube & submodules
@@ -25,9 +28,11 @@ jobs:
           git submodule update --remote repos/Koustubh12345-YTXTube repos/iwalton3-default-shader-pack repos/M0Rf30-easyeffects-presets
 
       - name: Bump patch version & push if upstream changed
+        id: bump
         run: |
-          if git diff --quiet; then
+          if [ -z "$(git status --porcelain)" ]; then
             echo "No upstream updates."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           OLD_VER="$(cat VERSION | tr -d '[:space:]')"
@@ -43,3 +48,11 @@ jobs:
           git push origin main
           git tag -a "v$NEW_VER" -m "MindBlowing v$NEW_VER"
           git push origin "v$NEW_VER"
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+
+  release-updated-app:
+    needs: sync-upstream
+    if: needs.sync-upstream.outputs.updated == 'true'
+    uses: ./.github/workflows/release-appimage.yml
+    permissions:
+      contents: write

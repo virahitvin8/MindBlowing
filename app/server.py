@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""MindBlowing Studio — Local backend with live mpv IPC, PipeWire presets, Pillar 1-3 tools, and GitHub AppImage auto-updater."""
+"""MindBlowing — Local backend with live mpv IPC, PipeWire presets, YTXTube InnerTube sync, and GitHub auto-updater."""
 
 import argparse
+import hashlib
 import http.server
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import socketserver
@@ -20,7 +22,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
 VERSION_FILE = ROOT_DIR / "VERSION"
-APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "1.3.0"
+APP_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "2.9.0"
 GITHUB_REPO = "virahitvin8/MindBlowing"
 DOWNLOAD_DIR = Path.home() / "Videos" / "MindBlowing"
 ACCOUNTS_FILE = Path.home() / ".config" / "mindblowing" / "accounts.json"
@@ -33,9 +35,12 @@ if LOCAL_BIN not in os.environ.get("PATH", "").split(os.pathsep):
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+STREAM_CACHE: dict[str, tuple[float, str]] = {}
 VIDEO_MODE_STOP = threading.Event()
 ACTIVE_VIDEO_MODE = "normal"
-ACTIVE_AUDIO_MODE = "LoudnessCrystalEqualizer"
+ACTIVE_AUDIO_MODE = "__bypass__"
+MASTER_BOOST_PCT = 0
+NOTIFIED_VERSION = ""
 GLOW_PROC = None
 
 
@@ -266,10 +271,14 @@ def ensure_presets_deployed():
 def load_accounts_data() -> dict:
     if ACCOUNTS_FILE.exists():
         try:
-            return json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8"))
+            data = json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8"))
+            data.setdefault("accounts", [])
+            data.setdefault("tracks", [])
+            data.setdefault("sections", [])
+            return data
         except Exception:
             pass
-    return {"accounts": [], "tracks": []}
+    return {"accounts": [], "tracks": [], "sections": []}
 
 
 def save_accounts_data(data: dict):
@@ -279,7 +288,16 @@ def save_accounts_data(data: dict):
 
 def detect_chrome_profiles() -> list[dict]:
     profiles = []
-    for base in (Path.home() / ".config" / "google-chrome", Path.home() / ".config" / "chromium"):
+    seen = set()
+    browser_roots = [
+        ("chrome", Path.home() / ".config" / "google-chrome"),
+        ("chromium", Path.home() / ".config" / "chromium"),
+        ("brave", Path.home() / ".config" / "BraveSoftware" / "Brave-Browser"),
+        ("edge", Path.home() / ".config" / "microsoft-edge"),
+        ("chrome", Path.home() / ".var" / "app" / "com.google.Chrome" / "config" / "google-chrome"),
+        ("chromium", Path.home() / "snap" / "chromium" / "common" / "chromium"),
+    ]
+    for browser_name, base in browser_roots:
         ls_file = base / "Local State"
         if not ls_file.exists():
             continue
@@ -289,23 +307,269 @@ def detect_chrome_profiles() -> list[dict]:
             for prof_dir, info in cache.items():
                 email = info.get("user_name") or info.get("gaia_name") or info.get("name") or ""
                 if email:
-                    profiles.append({"profile": prof_dir, "email": email, "browser": base.name})
+                    key = (browser_name, prof_dir, email.lower())
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    profiles.append({
+                        "profile": prof_dir,
+                        "email": email,
+                        "browser": browser_name,
+                        "label": f"{browser_name.title()} ({prof_dir})",
+                    })
         except Exception:
             pass
     return profiles
 
 
-def add_gmail_account(email: str, playlist_url: str, chrome_profile: str) -> dict:
+def _parse_playlist_id(raw: str) -> str:
+    val = (raw or "").strip()
+    if not val:
+        return ""
+    m = re.search(r"[?&]list=([A-Za-z0-9_-]+)", val)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"(PL|OLAK|UU|RD|LL|LM|FL)[A-Za-z0-9_-]{4,}", val):
+        return val
+    return ""
+
+
+def _extract_yt_cookies(browser: str, profile: str) -> dict[str, str]:
+    """Extract YouTube/Google cookies from a local browser profile without opening any login page."""
+    ytdlp = shutil.which("yt-dlp")
+    cookies: dict[str, str] = {}
+    browser = (browser or "chrome").lower()
+    if browser in ("google-chrome", "chrome"):
+        browser = "chrome"
+    profile = profile or "Default"
+
+    # Try direct yt_dlp Python module first (zero network call, handles locked DB)
+    py_candidates = []
+    if ytdlp and Path(ytdlp).is_file():
+        try:
+            first_line = Path(ytdlp).read_text(encoding="utf-8", errors="ignore").splitlines()[0]
+            if first_line.startswith("#!") and "python" in first_line:
+                py_candidates.append(first_line[2:].strip().split()[0])
+        except Exception:
+            pass
+    py_candidates.append("python3")
+
+    for py_exe in py_candidates:
+        try:
+            code = (
+                "import json, yt_dlp.cookies as c; "
+                "jar = c.extract_cookies_from_browser(%r, %r); "
+                "out = {ck.name: ck.value for ck in jar if 'youtube.com' in ck.domain or 'google.com' in ck.domain}; "
+                "print(json.dumps(out))"
+            ) % (browser, profile)
+            proc = subprocess.run([py_exe, "-c", code], capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0 and proc.stdout.strip().startswith("{"):
+                parsed = json.loads(proc.stdout.strip())
+                if parsed:
+                    return parsed
+        except Exception:
+            pass
+
+    # Fallback to yt-dlp CLI cookie dump
+    if ytdlp:
+        fd, jar_path = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)
+        try:
+            subprocess.run(
+                [
+                    ytdlp,
+                    "--cookies-from-browser", f"{browser}:{profile}",
+                    "--cookies", jar_path,
+                    "--simulate", "--no-warnings", "--quiet",
+                    "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            for line in Path(jar_path).read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split("\t")
+                if len(parts) >= 7 and ("youtube.com" in parts[0] or "google.com" in parts[0]):
+                    cookies[parts[5]] = parts[6]
+        except Exception:
+            pass
+        finally:
+            try:
+                os.unlink(jar_path)
+            except Exception:
+                pass
+    return cookies
+
+
+def _sapisid_auth(cookies: dict[str, str], origin: str) -> str | None:
+    sapisid = cookies.get("SAPISID") or cookies.get("__Secure-3PAPISID")
+    if not sapisid:
+        return None
+    ts = int(time.time())
+
+    def h(secret: str) -> str:
+        digest = hashlib.sha1(f"{ts} {secret} {origin}".encode("utf-8")).hexdigest()
+        return f"{ts}_{digest}"
+
+    parts = [f"SAPISIDHASH {h(sapisid)}"]
+    if cookies.get("__Secure-1PAPISID"):
+        parts.append(f"SAPISID1PHASH {h(cookies['__Secure-1PAPISID'])}")
+    if cookies.get("__Secure-3PAPISID"):
+        parts.append(f"SAPISID3PHASH {h(cookies['__Secure-3PAPISID'])}")
+    return " ".join(parts)
+
+
+def _innertube_post(host: str, endpoint: str, body: dict, cookies: dict[str, str] | None = None) -> dict:
+    is_music = host == "music.youtube.com"
+    origin = f"https://{host}"
+    client_name = "WEB_REMIX" if is_music else "WEB"
+    client_ver = "1.20250101.01.00" if is_music else "2.20260901.00.00"
+    client_id = "67" if is_music else "1"
+
+    payload = dict(body)
+    payload["context"] = {
+        "client": {"clientName": client_name, "clientVersion": client_ver, "hl": "en", "gl": "US"},
+        "user": {"lockedSafetyMode": False},
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+        "Origin": origin,
+        "X-Origin": origin,
+        "Referer": f"{origin}/",
+        "X-YouTube-Client-Name": client_id,
+        "X-YouTube-Client-Version": client_ver,
+        "X-Goog-AuthUser": "0",
+    }
+    if cookies:
+        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+        auth = _sapisid_auth(cookies, origin)
+        if auth:
+            headers["Authorization"] = auth
+
+    req = urllib.request.Request(
+        f"{origin}/youtubei/v1/{endpoint}?prettyPrint=false&hl=en&gl=US",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _walk_json(node, visitor):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(v, dict):
+                visitor(k, v)
+                _walk_json(v, visitor)
+            elif isinstance(v, list):
+                _walk_json(v, visitor)
+    elif isinstance(node, list):
+        for item in node:
+            _walk_json(item, visitor)
+
+
+def _json_text(obj: dict, key: str) -> str:
+    val = obj.get(key)
+    if isinstance(val, str):
+        return val
+    if isinstance(val, dict):
+        if val.get("simpleText"):
+            return val["simpleText"]
+        if val.get("content"):
+            return val["content"]
+        runs = val.get("runs") or []
+        return "".join(r.get("text", "") for r in runs if isinstance(r, dict))
+    return ""
+
+
+def _parse_innertube_tracks(root: dict, email: str, default_album: str) -> list[dict]:
+    tracks = []
+    seen = set()
+
+    def visit(key: str, obj: dict):
+        vid = ""
+        title = ""
+        artist = ""
+        if key == "musicResponsiveListItemRenderer":
+            vid = (obj.get("playlistItemData") or {}).get("videoId") or ""
+            if not vid:
+                ep = (((obj.get("overlay") or {}).get("musicItemThumbnailOverlayRenderer") or {})
+                      .get("content") or {}).get("musicPlayButtonRenderer", {}).get("playNavigationEndpoint", {})
+                vid = (ep.get("watchEndpoint") or {}).get("videoId") or ""
+            cols = obj.get("flexColumns") or []
+            if len(cols) > 0:
+                title = _json_text((cols[0] or {}).get("musicResponsiveListItemFlexColumnRenderer") or {}, "text")
+            if len(cols) > 1:
+                artist = _json_text((cols[1] or {}).get("musicResponsiveListItemFlexColumnRenderer") or {}, "text")
+        elif key == "musicTwoRowItemRenderer":
+            ep = obj.get("navigationEndpoint") or {}
+            vid = (ep.get("watchEndpoint") or {}).get("videoId") or ""
+            title = _json_text(obj, "title")
+            artist = _json_text(obj, "subtitle")
+        elif key in ("playlistVideoRenderer", "videoRenderer", "compactVideoRenderer", "playlistPanelVideoRenderer"):
+            vid = obj.get("videoId") or ""
+            title = _json_text(obj, "title")
+            artist = _json_text(obj, "shortBylineText") or _json_text(obj, "longBylineText") or _json_text(obj, "ownerText")
+        if vid and len(vid) == 11 and vid not in seen:
+            seen.add(vid)
+            tracks.append({
+                "id": vid,
+                "email": email,
+                "album": default_album,
+                "title": title or vid,
+                "artist": artist,
+                "url": f"https://www.youtube.com/watch?v={vid}",
+            })
+
+    _walk_json(root, visit)
+    return tracks
+
+
+def _parse_innertube_playlists(root: dict) -> list[tuple[str, str]]:
+    found = []
+    seen = set()
+
+    def visit(key: str, obj: dict):
+        pid = ""
+        title = ""
+        if key in ("gridPlaylistRenderer", "playlistRenderer"):
+            pid = obj.get("playlistId") or ""
+            title = _json_text(obj, "title")
+        elif key == "lockupViewModel":
+            cid = obj.get("contentId") or ""
+            if len(cid) > 12 and (cid.startswith(("PL", "VL", "UU", "OL")) or obj.get("contentType") == "LOCKUP_CONTENT_TYPE_PLAYLIST"):
+                pid = cid.removeprefix("VL")
+                meta = (obj.get("metadata") or {}).get("lockupMetadataViewModel") or {}
+                title = (meta.get("title") or {}).get("content") or ""
+        elif key == "musicTwoRowItemRenderer":
+            ep = obj.get("navigationEndpoint") or {}
+            bid = (ep.get("browseEndpoint") or {}).get("browseId") or ""
+            if bid.startswith("VL"):
+                pid = bid.removeprefix("VL")
+                title = _json_text(obj, "title")
+        if pid and pid not in ("WL", "LL") and pid not in seen:
+            seen.add(pid)
+            found.append((pid, title or "Playlist"))
+
+    _walk_json(root, visit)
+    return found
+
+
+def add_gmail_account(email: str, playlist_url: str, chrome_profile: str, browser: str = "chrome") -> dict:
     data = load_accounts_data()
-    if len(data["accounts"]) >= 3 and not any(a["email"].lower() == email.lower() for a in data["accounts"]):
-        return {"ok": False, "error": "Maximum of 3 Gmail accounts reached."}
+    if len(data["accounts"]) >= 5 and not any(a["email"].lower() == email.lower() for a in data["accounts"]):
+        return {"ok": False, "error": "Maximum of 5 Gmail accounts reached."}
     if not email or "@" not in email:
         return {"ok": False, "error": "Enter a valid Gmail address."}
     data["accounts"] = [a for a in data["accounts"] if a["email"].lower() != email.lower()]
     data["accounts"].append({
         "email": email.strip(),
-        "playlist_url": playlist_url.strip() or "https://music.youtube.com/library/playlists",
+        "playlist_url": playlist_url.strip(),
         "chrome_profile": chrome_profile.strip() or "Default",
+        "browser": (browser or "chrome").strip().lower(),
     })
     save_accounts_data(data)
     return {"ok": True, "data": data}
@@ -322,44 +586,158 @@ def remove_gmail_account(email: str) -> dict:
 def sync_gmail_playlists() -> dict:
     data = load_accounts_data()
     ytdlp = shutil.which("yt-dlp")
-    if not ytdlp:
-        return {"ok": False, "error": "yt-dlp not found."}
-    all_tracks = []
-    errors = []
-    for acc in data["accounts"]:
-        url = acc["playlist_url"]
-        prof = acc.get("chrome_profile", "Default")
-        cmd = [ytdlp, "--flat-playlist", "--dump-single-json", "--no-warnings"]
-        if "music.youtube.com" in url or "WL" in url or "LM" in url:
-            cmd.extend(["--cookies-from-browser", f"chrome:{prof}"])
-        cmd.append(url)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
-            if proc.returncode == 0 and proc.stdout.strip():
-                info = json.loads(proc.stdout)
-                album_title = info.get("title") or "YouTube Playlist"
-                for entry in info.get("entries", [])[:150]:
-                    if not entry:
-                        continue
-                    vid = entry.get("id") or ""
-                    track_url = entry.get("url") or (f"https://www.youtube.com/watch?v={vid}" if vid else "")
-                    if not track_url.startswith("http") and vid:
-                        track_url = f"https://www.youtube.com/watch?v={vid}"
-                    all_tracks.append({
-                        "email": acc["email"],
-                        "album": entry.get("playlist_title") or album_title,
-                        "title": entry.get("title") or vid or "Untitled",
-                        "artist": entry.get("uploader") or entry.get("channel") or "",
-                        "url": track_url,
-                    })
-            else:
-                errors.append(f"{acc['email']}: {proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else 'Sync failed'}")
-        except Exception as exc:
-            errors.append(f"{acc['email']}: {exc}")
+    all_tracks: list[dict] = []
+    sections: list[dict] = []
+    errors: list[str] = []
 
-    data["tracks"] = all_tracks
+    for acc in data["accounts"]:
+        email = acc["email"]
+        url = (acc.get("playlist_url") or "").strip()
+        prof = acc.get("chrome_profile", "Default")
+        browser = acc.get("browser", "chrome")
+        acc_tracks_before = len(all_tracks)
+
+        cookies = _extract_yt_cookies(browser, prof)
+        has_auth = bool(cookies.get("SAPISID") or cookies.get("__Secure-3PAPISID"))
+
+        # 1. If browser cookies are logged in, pull personal YT Music playlists, Liked Music & History automatically!
+        if has_auth:
+            discovered_playlists: list[tuple[str, str]] = [("LM", "Liked Music")]
+            for bid in ("FEmusic_liked_playlists", "FEplaylist_aggregation", "FElibrary"):
+                try:
+                    host = "music.youtube.com" if bid.startswith("FEmusic") else "www.youtube.com"
+                    resp = _innertube_post(host, "browse", {"browseId": bid}, cookies)
+                    for pid, ptitle in _parse_innertube_playlists(resp):
+                        if all(x[0] != pid for x in discovered_playlists):
+                            discovered_playlists.append((pid, ptitle))
+                except Exception:
+                    pass
+
+            for pid, ptitle in discovered_playlists[:6]:
+                try:
+                    browse_id = pid if pid.startswith("VL") else f"VL{pid}"
+                    resp = _innertube_post("music.youtube.com", "browse", {"browseId": browse_id}, cookies)
+                    items = _parse_innertube_tracks(resp, email, ptitle)[:50]
+                    if not items:
+                        resp2 = _innertube_post("www.youtube.com", "browse", {"browseId": browse_id}, cookies)
+                        items = _parse_innertube_tracks(resp2, email, ptitle)[:50]
+                    if items:
+                        all_tracks.extend(items)
+                        sections.append({"title": f"{ptitle} ({email})", "email": email, "items": items[:15]})
+                except Exception:
+                    pass
+
+            try:
+                hist_resp = _innertube_post("music.youtube.com", "browse", {"browseId": "FEmusic_history"}, cookies)
+                hist_items = _parse_innertube_tracks(hist_resp, email, "Recent Music History")[:30]
+                if hist_items:
+                    all_tracks.extend(hist_items)
+                    sections.append({"title": f"Recent History ({email})", "email": email, "items": hist_items[:15]})
+            except Exception:
+                pass
+
+        # 2. Fetch explicit Playlist URL / ID / Channel @handle if provided
+        if url and "music.youtube.com/library" not in url:
+            pid = _parse_playlist_id(url)
+            fetched_explicit = False
+            if pid:
+                try:
+                    resp = _innertube_post("music.youtube.com", "browse", {"browseId": f"VL{pid}"}, cookies or None)
+                    ptitle = _json_text((resp.get("header") or {}).get("musicDetailHeaderRenderer") or {}, "title") or f"Playlist {pid}"
+                    items = _parse_innertube_tracks(resp, email, ptitle)[:100]
+                    if not items:
+                        resp2 = _innertube_post("www.youtube.com", "browse", {"browseId": f"VL{pid}"}, cookies or None)
+                        items = _parse_innertube_tracks(resp2, email, ptitle)[:100]
+                    if items:
+                        all_tracks.extend(items)
+                        sections.append({"title": f"{ptitle} ({email})", "email": email, "items": items[:15]})
+                        fetched_explicit = True
+                except Exception:
+                    pass
+
+            if not fetched_explicit and ytdlp:
+                target_url = url if url.startswith("http") else (f"https://www.youtube.com/{url}" if url.startswith("@") else f"ytsearch15:{url}")
+                cmd = [ytdlp, "--flat-playlist", "--dump-single-json", "--no-warnings"]
+                if has_auth:
+                    cmd.extend(["--cookies-from-browser", f"{browser}:{prof}"])
+                cmd.append(target_url)
+                try:
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        info = json.loads(proc.stdout)
+                        album_title = info.get("title") or "YouTube Playlist"
+                        items = []
+                        for entry in info.get("entries", [])[:100]:
+                            if not entry:
+                                continue
+                            vid = entry.get("id") or ""
+                            track_url = entry.get("url") or (f"https://www.youtube.com/watch?v={vid}" if vid else "")
+                            if not track_url.startswith("http") and vid:
+                                track_url = f"https://www.youtube.com/watch?v={vid}"
+                            items.append({
+                                "id": vid,
+                                "email": email,
+                                "album": entry.get("playlist_title") or album_title,
+                                "title": entry.get("title") or vid or "Untitled",
+                                "artist": entry.get("uploader") or entry.get("channel") or "",
+                                "url": track_url,
+                            })
+                        if items:
+                            all_tracks.extend(items)
+                            sections.append({"title": f"{album_title} ({email})", "email": email, "items": items[:15]})
+                    elif proc.stderr.strip():
+                        errors.append(f"{email}: {proc.stderr.strip().splitlines()[-1]}")
+                except Exception as exc:
+                    errors.append(f"{email}: {exc}")
+
+        # 3. Always ensure YouTube Music Home / Quick Picks section is visible via YTXTube InnerTube even if no playlist URL was pasted
+        if len(all_tracks) == acc_tracks_before:
+            try:
+                home_resp = _innertube_post("music.youtube.com", "browse", {"browseId": "FEmusic_home"}, cookies or None)
+                home_items = _parse_innertube_tracks(home_resp, email, "YouTube Music Quick Picks")[:35]
+                if home_items:
+                    all_tracks.extend(home_items)
+                    sections.append({"title": f"Music Quick Picks ({email})", "email": email, "items": home_items[:15]})
+                if not has_auth and not url:
+                    errors.append(f"{email}: Chrome cookies not unlocked for private library — showing YouTube Music Quick Picks (or paste any playlist URL).")
+            except Exception as exc:
+                errors.append(f"{email}: {exc}")
+
+    # Deduplicate tracks per (email, id/url)
+    dedup_tracks = []
+    seen_keys = set()
+    for t in all_tracks:
+        k = (t.get("email", ""), t.get("id") or t.get("url"))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            dedup_tracks.append(t)
+
+    data["tracks"] = dedup_tracks
+    data["sections"] = sections
     save_accounts_data(data)
     return {"ok": True, "data": data, "errors": errors}
+
+
+def resolve_adfree_audio_url(video_id: str) -> str:
+    """Resolve a direct ad-free audio stream URL via yt-dlp or InnerTube."""
+    now = time.time()
+    cached = STREAM_CACHE.get(video_id)
+    if cached and now - cached[0] < 3600:
+        return cached[1]
+    ytdlp = shutil.which("yt-dlp")
+    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    if ytdlp:
+        proc = subprocess.run(
+            [ytdlp, "-f", "bestaudio[ext=m4a]/bestaudio/best", "-g", "--no-warnings", watch_url],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            stream_url = proc.stdout.strip().splitlines()[0]
+            STREAM_CACHE[video_id] = (now, stream_url)
+            return stream_url
+    return ""
 
 
 def apply_easyeffects_preset(preset_name: str) -> dict:
@@ -460,14 +838,18 @@ def apply_system_video_mode(mode: str) -> dict:
 
 
 def set_system_volume(percent: int) -> dict:
+    global MASTER_BOOST_PCT
     # Map 100..200% UI boost safely to 100..125% post-limiter sink gain so small/Bluetooth speakers never crackle
     raw_pct = max(20, min(200, int(percent)))
+    MASTER_BOOST_PCT = max(0, raw_pct - 100)
     safe_pct = raw_pct if raw_pct <= 100 else round(100 + (raw_pct - 100) * 0.25)
     if not shutil.which("pactl"):
         return {"ok": False, "error": "pactl not found."}
     proc = subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{safe_pct}%"], capture_output=True, text=True)
     if proc.returncode == 0:
-        return {"ok": True, "message": f"Boost: {raw_pct}% (Safe Anti-Crackle Limiter Active, sink {safe_pct}%)"}
+        if MASTER_BOOST_PCT == 0:
+            return {"ok": True, "message": "Master Boost: 0% (Pure Original Song Quality)"}
+        return {"ok": True, "message": f"Volume Boost: +{MASTER_BOOST_PCT}% (Safe Anti-Crackle Limiter Active, sink {safe_pct}%)"}
     return {"ok": False, "error": proc.stderr.strip() or "Failed to set volume."}
 
 
@@ -640,17 +1022,26 @@ def launch_tool(tool: str) -> dict:
 
 
 def check_github_update() -> dict:
+    global NOTIFIED_VERSION
     ver_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/VERSION"
     req = urllib.request.Request(ver_url, headers={"User-Agent": "MindBlowing"})
     try:
         with urllib.request.urlopen(req, timeout=8) as resp:
             latest_tag = resp.read().decode("utf-8").strip().lstrip("v")
         appimage_url = f"https://github.com/{GITHUB_REPO}/releases/download/v{latest_tag}/MindBlowing-Studio-x86_64.AppImage"
+        avail = bool(latest_tag and latest_tag != APP_VERSION)
+        if avail and NOTIFIED_VERSION != latest_tag:
+            NOTIFIED_VERSION = latest_tag
+            if shutil.which("notify-send"):
+                subprocess.Popen(
+                    ["notify-send", "MindBlowing Update Available", f"v{latest_tag} is ready (includes latest YTXTube & audio updates)."],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                )
         return {
             "ok": True,
             "current_version": APP_VERSION,
             "latest_version": latest_tag,
-            "update_available": bool(latest_tag and latest_tag != APP_VERSION),
+            "update_available": avail,
             "appimage_url": appimage_url,
             "release_url": f"https://github.com/{GITHUB_REPO}/releases/tag/v{latest_tag}",
         }
@@ -668,7 +1059,7 @@ def perform_self_update() -> dict:
         try:
             fd, tmp_path = tempfile.mkstemp(suffix=".AppImage", dir=str(Path(appimage_path).parent))
             os.close(fd)
-            req = urllib.request.Request(info["appimage_url"], headers={"User-Agent": "MindBlowing-Studio"})
+            req = urllib.request.Request(info["appimage_url"], headers={"User-Agent": "MindBlowing"})
             with urllib.request.urlopen(req, timeout=60) as resp, open(tmp_path, "wb") as out:
                 shutil.copyfileobj(resp, out)
             os.chmod(tmp_path, 0o755)
@@ -697,6 +1088,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -705,6 +1097,30 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
+
+    def _proxy_audio_stream(self, video_id: str):
+        stream_url = resolve_adfree_audio_url(video_id)
+        if not stream_url:
+            return self._send_json({"ok": False, "error": "Could not resolve ad-free audio stream."}, status=502)
+        headers = {"User-Agent": "Mozilla/5.0"}
+        if self.headers.get("Range"):
+            headers["Range"] = self.headers["Range"]
+        try:
+            req = urllib.request.Request(stream_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                self.send_response(resp.status)
+                for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                    val = resp.headers.get(h)
+                    if val:
+                        self.send_header(h, val)
+                self.end_headers()
+                while True:
+                    chunk = resp.read(32768)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except Exception:
+            pass
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -715,8 +1131,16 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"jobs": list(DOWNLOAD_JOBS.values())})
         if parsed.path == "/api/accounts":
             return self._send_json({"ok": True, "data": load_accounts_data()})
+        if parsed.path == "/api/sync-bundle":
+            return self._send_json({"ok": True, "data": load_accounts_data()})
         if parsed.path == "/api/chrome-profiles":
             return self._send_json({"ok": True, "profiles": detect_chrome_profiles()})
+        if parsed.path == "/api/stream":
+            qs = urllib.parse.parse_qs(parsed.query)
+            vid = (qs.get("id") or [""])[0].strip()
+            if not vid:
+                return self._send_json({"ok": False, "error": "Missing video id"}, status=400)
+            return self._proxy_audio_stream(vid)
         if parsed.path == "/api/health":
             return self._send_json(run_conflict_health_check())
         if parsed.path == "/api/check-update":
@@ -750,7 +1174,12 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/set-volume":
             return self._send_json(set_system_volume(int(payload.get("percent", 100))))
         if parsed.path == "/api/accounts/add":
-            return self._send_json(add_gmail_account(payload.get("email", ""), payload.get("playlist_url", ""), payload.get("chrome_profile", "Default")))
+            return self._send_json(add_gmail_account(
+                payload.get("email", ""),
+                payload.get("playlist_url", ""),
+                payload.get("chrome_profile", "Default"),
+                payload.get("browser", "chrome"),
+            ))
         if parsed.path == "/api/accounts/remove":
             return self._send_json(remove_gmail_account(payload.get("email", "")))
         if parsed.path == "/api/accounts/sync":
@@ -777,21 +1206,22 @@ def find_free_port(preferred: int = 8765) -> int:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MindBlowing Studio Server")
+    parser = argparse.ArgumentParser(description="MindBlowing Server")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--lan", action="store_true", help="Bind 0.0.0.0 so Android MindBlowing can sync over Wi-Fi")
     args = parser.parse_args()
 
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
     port = find_free_port(args.port)
     socketserver.TCPServer.allow_reuse_address = True
-    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", port), StudioHandler)
+    httpd = socketserver.ThreadingTCPServer((host, port), StudioHandler)
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
-    print(f"MindBlowing Studio v{APP_VERSION} running at {url}", flush=True)
+    print(f"MindBlowing v{APP_VERSION} running at {url}", flush=True)
 
-    # Auto-deploy all presets & start PipeWire background audio enhancement
+    # Auto-deploy presets; keep Master Boost 0% & Bypass/Flat until user picks a Section 1 mode
     ensure_presets_deployed()
     if not args.no_browser:
-        apply_easyeffects_preset("LoudnessCrystalEqualizer")
         if shutil.which("google-chrome"):
             subprocess.Popen(["google-chrome", f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         else:

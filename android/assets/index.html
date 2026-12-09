@@ -47,22 +47,26 @@
       border: 1px solid #10b981; color: #a7f3d0; font-size: 0.82rem; margin-bottom: 12px;
     }
     .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .slider-lbl { min-width: 78px; font-size: 0.78rem; color: var(--muted); }
+    .slider-lbl { min-width: 84px; font-size: 0.78rem; color: var(--muted); }
     input[type="range"] { flex: 1; accent-color: var(--accent); }
     .pct-pill {
       min-width: 50px; text-align: center; font-weight: 700; font-size: 0.85rem;
       color: var(--accent); background: var(--surface2); padding: 4px 8px; border-radius: 8px;
       border: 1px solid var(--border);
     }
-    #viz-gl {
-      width: 100%; height: 180px; border-radius: 10px; border: 1px solid var(--border);
-      display: block; margin-top: 8px; background: #000;
-    }
     .toggle-btn {
-      min-width: 52px; padding: 6px 8px; border-radius: 8px; font-size: 0.75rem; font-weight: 700;
+      min-width: 82px; padding: 6px 8px; border-radius: 8px; font-size: 0.74rem; font-weight: 700;
       border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer;
     }
     .toggle-btn.on { border-color: var(--accent); background: rgba(0, 245, 212, 0.16); color: var(--accent); }
+    .field {
+      padding: 9px; border-radius: 8px; background: var(--surface2); color: var(--text);
+      border: 1px solid var(--border); width: 100%; font-size: 0.84rem;
+    }
+    .now-playing {
+      background: var(--surface2); border: 1px solid var(--accent); border-radius: 10px;
+      padding: 10px; margin-bottom: 8px; display: none;
+    }
     .sticky-stop-bar {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
       padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
@@ -77,51 +81,51 @@
 <body>
   <div class="header">
     <h1>MindBlowing</h1>
-    <button id="update-btn" class="badge">v2.9.0 • Check Updates</button>
+    <button id="update-btn" class="badge">v3.0.0 • Check Updates</button>
   </div>
 
   <div id="status" class="status-pill">
-    Audio: CLEAR (Boost +0%) | Video: NORMAL
+    Master Boost: 0% | Audio: FLAT / BYPASS (Pure Original Song Quality)
   </div>
 
   <div class="card">
-    <h2>1. Vibe, Energy &amp; 200% Woofer Audio Modes</h2>
-    <p class="sub">Boosts energy, punchy sub-bass &amp; crystal vocals across YouTube, Spotify, Chrome &amp; Bluetooth.</p>
+    <h2>1. Woofer 200% &amp; Pure Audio Modes</h2>
+    <p class="sub">Starts at 0% Master Boost (pure quality). Pick a Section 1 mode first, then raise Volume Boost separately if needed.</p>
     <div class="slider-row">
-      <span class="slider-lbl">Volume Boost</span>
+      <span class="slider-lbl">Master Boost</span>
       <input id="boost-slider" type="range" min="0" max="100" step="5" value="0" />
       <span id="boost-val" class="pct-pill">+0%</span>
     </div>
     <div class="slider-row">
-      <button id="tog-bass" class="toggle-btn on">Sub-Bass ON</button>
-      <input id="cal-bass" type="range" min="0" max="100" value="75" />
-      <span id="cal-bass-val" class="pct-pill">75%</span>
+      <button id="tog-bass" class="toggle-btn">Sub-Bass OFF</button>
+      <input id="cal-bass" type="range" min="0" max="100" value="50" />
+      <span id="cal-bass-val" class="pct-pill">OFF</span>
     </div>
     <div class="slider-row">
-      <button id="tog-mid" class="toggle-btn on">Clarity ON</button>
-      <input id="cal-mid" type="range" min="0" max="100" value="65" />
-      <span id="cal-mid-val" class="pct-pill">65%</span>
+      <button id="tog-mid" class="toggle-btn">Clarity OFF</button>
+      <input id="cal-mid" type="range" min="0" max="100" value="50" />
+      <span id="cal-mid-val" class="pct-pill">OFF</span>
     </div>
     <div class="slider-row">
-      <button id="tog-treble" class="toggle-btn on">Sparkle ON</button>
-      <input id="cal-treble" type="range" min="0" max="100" value="70" />
-      <span id="cal-treble-val" class="pct-pill">70%</span>
+      <button id="tog-treble" class="toggle-btn">Sparkle OFF</button>
+      <input id="cal-treble" type="range" min="0" max="100" value="50" />
+      <span id="cal-treble-val" class="pct-pill">OFF</span>
     </div>
     <div class="mode-grid" id="fx-chips">
-      <button class="chip" data-fx="upbeat">Upbeat Party Energy<small>Punchy kick + bright hype highs</small></button>
-      <button class="chip" data-fx="hyper">Hyper Psychedelic<small>Max energy + wide 3D stage</small></button>
-      <button class="chip" data-fx="chill">Chill / Mellow Haze<small>Warm rolling bass + smooth highs</small></button>
-      <button class="chip active" data-fx="woofer200">Woofer 200% + Crystal<small>Max sub-bass + clear vocals</small></button>
+      <button class="chip active" data-fx="flat">Bypass / Flat<small>Pure untouched song quality</small></button>
+      <button class="chip" data-fx="woofer200">Woofer 200% + Crystal<small>Sub-bass punch + crisp vocals</small></button>
+      <button class="chip" data-fx="upbeat">Upbeat Party Energy<small>Punchy kick + bright highs</small></button>
+      <button class="chip" data-fx="hyper">Hyper Psychedelic<small>Wide 3D stage + deep pulse</small></button>
+      <button class="chip" data-fx="chill">Chill / Mellow Haze<small>Warm rolling bass + smooth</small></button>
       <button class="chip" data-fx="theater3d">Theater 3D Sound<small>Dolby hall + 360° surround</small></button>
-      <button class="chip" data-fx="heavy">Heavy Bass<small>Maximum punch + loudness</small></button>
+      <button class="chip" data-fx="heavy">Heavy Bass<small>Clean low-end weight</small></button>
       <button class="chip" data-fx="harman_oe">AutoEq Over-Ear<small>Harman target calibration</small></button>
-      <button class="chip" data-fx="flat">Bypass / Flat<small>Disable EQ &amp; boost</small></button>
     </div>
   </div>
 
   <div class="card">
     <h2>2. System-Wide Video Modes &amp; Glow Screen</h2>
-    <p class="sub">Liquid Neon Waves appear around screen edges ONLY when music is playing.</p>
+    <p class="sub">RGB Sand dispersion &amp; video modes react ONLY when music plays.</p>
     <button id="glow-btn" class="chip" style="width:100%;margin-bottom:8px;border-color:var(--accent3);text-align:center;">RGB / Full-Color Glow Screen: OFF</button>
     <div class="mode-grid" id="video-chips">
       <button class="chip" data-video="psychedelic">Psychedelic Hue<small>Animated rainbow pulse</small></button>
@@ -134,25 +138,44 @@
   </div>
 
   <div class="card">
-    <h2>3. Ad-Free Music Dashboard (Max 3 Gmail IDs)</h2>
-    <p class="sub">Pick a Gmail already on your phone (no login page needed) + playlist URL to play ad-free.</p>
+    <h2>3. YTXTube Ad-Free Music (Max 5 Gmail IDs)</h2>
+    <p class="sub">Sign in with Google directly in MindBlowing (YTXTube-style) — Music Sections &amp; playlists sync automatically, or Share any YouTube playlist to MindBlowing.</p>
     <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
-      <button id="gm-pick" class="chip active" style="text-align:center;">+ Pick Gmail from Phone (Max 3)</button>
-      <input id="gm-email" type="text" placeholder="Selected Gmail ID" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
-      <input id="gm-url" type="text" placeholder="YouTube Playlist URL (with list=...)" style="padding:9px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);" />
+      <button id="gm-pick" class="chip active" style="text-align:center;">+ Sign in with Google (Max 5)</button>
+      <input id="gm-email" class="field" type="text" placeholder="Gmail ID (e.g. user@gmail.com)" />
+      <input id="gm-url" class="field" type="text" placeholder="Optional: Playlist URL, @handle, or leave blank" />
       <div style="display:flex;gap:6px;">
-        <button id="gm-add" class="chip" style="flex:1;text-align:center;">Save Gmail</button>
-        <button id="gm-sync" class="chip active" style="flex:1;text-align:center;">Sync Playlists</button>
+        <button id="gm-add" class="chip" style="flex:1;text-align:center;">Save &amp; Sync</button>
+        <button id="gm-sync" class="chip active" style="flex:1;text-align:center;">Sync All</button>
+        <button id="gm-pc-btn" class="chip" style="flex:1;text-align:center;">Sync from PC</button>
+      </div>
+      <div id="pc-sync-box" style="display:none;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);">
+        <input id="pc-lan-url" class="field" type="text" placeholder="PC MindBlowing URL (e.g. http://192.168.1.10:8765)" />
+        <button id="pc-lan-fetch" class="chip active" style="text-align:center;">Pull Chrome Playlists from PC</button>
+        <textarea id="pc-json-paste" class="field" rows="2" placeholder="Or paste Sync JSON copied from PC MindBlowing"></textarea>
+        <button id="pc-json-import" class="chip" style="text-align:center;">Import Sync JSON</button>
       </div>
     </div>
+
     <div id="gm-chips" class="mode-grid" style="margin-bottom:8px;"></div>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
-      <button class="chip active lv-tab" data-lv="all" style="flex:1;text-align:center;">All</button>
+
+    <div id="now-playing-box" class="now-playing">
+      <div id="np-title" style="font-size:0.86rem;font-weight:700;color:var(--accent);margin-bottom:6px;">Ad-Free Player</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="np-prev" class="chip" style="flex:1;text-align:center;padding:7px;">Prev</button>
+        <button id="np-pause" class="chip active" style="flex:1;text-align:center;padding:7px;">Pause</button>
+        <button id="np-next" class="chip" style="flex:1;text-align:center;padding:7px;">Next</button>
+        <button id="np-ytx" class="chip" style="flex:1;text-align:center;padding:7px;border-color:var(--accent3);">Open YTXTube</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+      <button class="chip active lv-tab" data-lv="sections" style="flex:1;text-align:center;">Music Sections</button>
+      <button class="chip lv-tab" data-lv="all" style="flex:1;text-align:center;">All Songs</button>
       <button class="chip lv-tab" data-lv="album" style="flex:1;text-align:center;">Albums</button>
       <button class="chip lv-tab" data-lv="account" style="flex:1;text-align:center;">Gmail IDs</button>
     </div>
-    <iframe id="adfree-player" style="width:100%;height:175px;border:0;border-radius:10px;display:none;margin-bottom:8px;" allowfullscreen allow="autoplay; encrypted-media"></iframe>
-    <div id="gm-tracks" style="max-height:190px;overflow-y:auto;font-size:0.8rem;"></div>
+    <div id="gm-tracks" style="max-height:240px;overflow-y:auto;font-size:0.8rem;"></div>
   </div>
 
   <div class="sticky-stop-bar">
@@ -169,28 +192,39 @@
       if (window.AndroidAudioFX) statusEl.textContent = window.AndroidAudioFX.setBoostPercent(parseInt(slider.value, 10));
     });
 
-    // Sub-Bass, Clarity & Sparkle ON/OFF toggles + % sliders
-    const bandsState = { bass: true, mid: true, treble: true };
+    const bandsState = { bass: false, mid: false, treble: false };
     const cb = document.getElementById("cal-bass"), cm = document.getElementById("cal-mid"), ct = document.getElementById("cal-treble");
     function syncBands() {
       document.getElementById("cal-bass-val").textContent = bandsState.bass ? `${cb.value}%` : "OFF";
       document.getElementById("cal-mid-val").textContent = bandsState.mid ? `${cm.value}%` : "OFF";
       document.getElementById("cal-treble-val").textContent = bandsState.treble ? `${ct.value}%` : "OFF";
       if (window.AndroidAudioFX) {
-        statusEl.textContent = window.AndroidAudioFX.setCalibration(
-          bandsState.bass ? parseInt(cb.value, 10) : 0,
-          bandsState.mid ? parseInt(cm.value, 10) : 50,
-          bandsState.treble ? parseInt(ct.value, 10) : 50
-        );
+        if (!bandsState.bass && !bandsState.mid && !bandsState.treble) {
+          statusEl.textContent = window.AndroidAudioFX.applyPreset("flat");
+        } else {
+          statusEl.textContent = window.AndroidAudioFX.setCalibration(
+            bandsState.bass ? parseInt(cb.value, 10) : 50,
+            bandsState.mid ? parseInt(cm.value, 10) : 50,
+            bandsState.treble ? parseInt(ct.value, 10) : 50
+          );
+        }
       }
     }
-    [cb, cm, ct].forEach((el) => el.addEventListener("input", syncBands));
     [
-      ["tog-bass", "bass", "Sub-Bass"],
-      ["tog-mid", "mid", "Clarity"],
-      ["tog-treble", "treble", "Sparkle"]
-    ].forEach(([id, key, label]) => {
-      const btn = document.getElementById(id);
+      ["cal-bass", "bass", "tog-bass", "Sub-Bass"],
+      ["cal-mid", "mid", "tog-mid", "Clarity"],
+      ["cal-treble", "treble", "tog-treble", "Sparkle"]
+    ].forEach(([sliderId, key, btnId, label]) => {
+      const el = document.getElementById(sliderId);
+      const btn = document.getElementById(btnId);
+      el.addEventListener("input", () => {
+        if (!bandsState[key]) {
+          bandsState[key] = true;
+          btn.classList.add("on");
+          btn.textContent = `${label} ON`;
+        }
+        syncBands();
+      });
       btn.addEventListener("click", () => {
         bandsState[key] = !bandsState[key];
         btn.classList.toggle("on", bandsState[key]);
@@ -228,6 +262,8 @@
       if (window.AndroidAudioFX) {
         statusEl.textContent = window.AndroidAudioFX.stopEngine();
         document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
+        document.querySelector('#fx-chips .chip[data-fx="flat"]')?.classList.add("active");
+        document.querySelector('#video-chips .chip[data-video="normal"]')?.classList.add("active");
       }
     });
 
@@ -235,89 +271,234 @@
       if (window.AndroidAudioFX) window.AndroidAudioFX.checkUpdatesInApp();
     });
 
-    // 3-Gmail Ad-Free Music Dashboard
-    let gmData = JSON.parse(localStorage.getItem("mb_gmail_lib") || '{"accounts":[],"tracks":[]}');
-    let gmView = "all";
-    function saveGm() { localStorage.setItem("mb_gmail_lib", JSON.stringify(gmData)); }
-    window.onPhoneGmailPicked = (email) => {
-      document.getElementById("gm-email").value = email;
-      if (gmData.accounts.length < 3 && !gmData.accounts.some((a) => a.email === email)) {
-        gmData.accounts.push({ email, listId: "" });
-        saveGm(); renderGm();
-      }
-      statusEl.textContent = `Selected phone Gmail: ${email} (paste playlist URL & tap Save Gmail)`;
-    };
-    document.getElementById("gm-pick").addEventListener("click", () => {
-      if (gmData.accounts.length >= 3) { statusEl.textContent = "Maximum 3 Gmail accounts reached."; return; }
-      if (window.AndroidAudioFX) window.AndroidAudioFX.pickPhoneGmail();
-    });
-    function renderGm() {
-      document.getElementById("gm-chips").innerHTML = gmData.accounts.map((a, idx) =>
-        `<button class="chip" onclick="delGm(${idx})">${a.email} &times;</button>`
-      ).join("");
-      const box = document.getElementById("gm-tracks");
-      if (!gmData.tracks.length) {
-        box.innerHTML = `<div style="color:var(--muted);">No songs synced yet. Add a Gmail + YouTube playlist URL and tap Sync Playlists.</div>`;
+    // 3-Gmail YTXTube Ad-Free Music Dashboard
+    let gmData = JSON.parse(localStorage.getItem("mb_gmail_lib_v2") || '{"accounts":[],"tracks":[],"sections":[]}');
+    let gmView = "sections";
+    let currentTrackIdx = -1;
+    function saveGm() { localStorage.setItem("mb_gmail_lib_v2", JSON.stringify(gmData)); }
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function runSync() {
+      if (!gmData.accounts.length) {
+        statusEl.textContent = "Add or pick at least 1 Gmail ID first (max 3).";
         return;
       }
-      if (gmView === "all") {
-        box.innerHTML = gmData.tracks.map((t) =>
-          `<div onclick="playAdFree('${t.id}','${t.title.replace(/'/g,"")}')" style="padding:7px;border-bottom:1px solid var(--border);cursor:pointer;">▶ <strong>${t.title}</strong> <span style="color:var(--muted);">(${t.email})</span></div>`
+      if (window.AndroidAudioFX && window.AndroidAudioFX.syncAccountsAsync) {
+        statusEl.textContent = "Syncing playlists & Music Sections via YTXTube InnerTube...";
+        window.AndroidAudioFX.syncAccountsAsync(JSON.stringify(gmData.accounts));
+      }
+    }
+
+    window.onMusicSyncResult = (res) => {
+      if (!res || !res.ok) {
+        statusEl.textContent = "Sync failed. Check internet connection.";
+        return;
+      }
+      gmData.tracks = res.tracks || [];
+      gmData.sections = res.sections || [];
+      saveGm();
+      renderGm();
+      const note = res.note ? ` (${res.note})` : "";
+      statusEl.textContent = `Synced ${gmData.tracks.length} ad-free songs across ${gmData.accounts.length} Gmail(s)${note}`;
+    };
+
+    window.onPhoneGmailPicked = (email) => {
+      document.getElementById("gm-email").value = email;
+      const existing = gmData.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase());
+      if (!existing) {
+        if (gmData.accounts.length >= 5) {
+          statusEl.textContent = "Maximum 5 Gmail accounts reached.";
+          return;
+        }
+        const url = document.getElementById("gm-url").value.trim();
+        gmData.accounts.push({ email, url });
+        saveGm();
+        renderGm();
+      }
+      runSync();
+    };
+
+    window.onSharedPlaylistUrl = (url) => {
+      document.getElementById("gm-url").value = url;
+      if (gmData.accounts.length > 0) {
+        gmData.accounts[gmData.accounts.length - 1].url = url;
+        saveGm();
+        renderGm();
+        runSync();
+      } else {
+        statusEl.textContent = "Shared YouTube link loaded! Pick a Gmail ID to sync it ad-free.";
+      }
+    };
+
+    document.getElementById("gm-pick").addEventListener("click", () => {
+      if (gmData.accounts.length >= 5) { statusEl.textContent = "Maximum 5 Gmail accounts reached."; return; }
+      if (window.AndroidAudioFX) window.AndroidAudioFX.pickPhoneGmail();
+    });
+
+    function renderGm() {
+      const chips = document.getElementById("gm-chips");
+      chips.innerHTML = "";
+      gmData.accounts.forEach((a, idx) => {
+        const b = document.createElement("button");
+        b.className = "chip";
+        b.innerHTML = `${esc(a.email)} &times;<small>${a.url ? esc(a.url.slice(0, 34)) : "Auto Music Sections"}</small>`;
+        b.addEventListener("click", () => {
+          const em = gmData.accounts[idx].email;
+          gmData.accounts.splice(idx, 1);
+          gmData.tracks = gmData.tracks.filter((t) => t.email !== em);
+          gmData.sections = (gmData.sections || []).filter((s) => s.email !== em);
+          saveGm(); renderGm();
+        });
+        chips.appendChild(b);
+      });
+
+      const box = document.getElementById("gm-tracks");
+      const tracks = gmData.tracks || [];
+      if (!tracks.length) {
+        box.innerHTML = `<div style="color:var(--muted);">Pick a Gmail ID above (max 3) — playlists &amp; music sections will appear automatically.</div>`;
+        return;
+      }
+
+      const idxMap = new Map();
+      tracks.forEach((t, i) => idxMap.set(`${t.email}::${t.id}`, i));
+
+      if (gmView === "sections" && (gmData.sections || []).length) {
+        box.innerHTML = gmData.sections.map((sec) =>
+          `<div style="padding:6px 0;"><strong>${esc(sec.title)} (${(sec.items || []).length})</strong>` +
+          (sec.items || []).map((t) => {
+            const foundIdx = idxMap.get(`${t.email}::${t.id}`);
+            const idx = foundIdx !== undefined ? foundIdx : 0;
+            return `<div onclick="playIdx(${idx})" style="padding:5px 8px;color:var(--accent);cursor:pointer;border-bottom:1px solid rgba(40,49,77,0.5);">▶ ${esc(t.title)} <span style="color:var(--muted);">${esc(t.artist)}</span></div>`;
+          }).join("") +
+          `</div>`
+        ).join("");
+      } else if (gmView === "all" || gmView === "sections") {
+        box.innerHTML = tracks.map((t, idx) =>
+          `<div onclick="playIdx(${idx})" style="padding:7px;border-bottom:1px solid var(--border);cursor:pointer;">▶ <strong>${esc(t.title)}</strong> <span style="color:var(--muted);">${esc(t.artist)} (${esc(t.email)})</span></div>`
         ).join("");
       } else {
         const key = gmView === "album" ? "album" : "email";
         const grp = {};
-        gmData.tracks.forEach((t) => { (grp[t[key]] = grp[t[key]] || []).push(t); });
+        tracks.forEach((t, idx) => { (grp[t[key] || "Music"] = grp[t[key] || "Music"] || []).push({ t, idx }); });
         box.innerHTML = Object.entries(grp).map(([k, arr]) =>
-          `<div style="padding:6px 0;"><strong>${k} (${arr.length})</strong>` +
-          arr.map((t) => `<div onclick="playAdFree('${t.id}','${t.title.replace(/'/g,"")}')" style="padding:4px 8px;color:var(--accent);cursor:pointer;">▶ ${t.title}</div>`).join("") +
+          `<div style="padding:6px 0;"><strong>${esc(k)} (${arr.length})</strong>` +
+          arr.map(({ t, idx }) => `<div onclick="playIdx(${idx})" style="padding:4px 8px;color:var(--accent);cursor:pointer;">▶ ${esc(t.title)}</div>`).join("") +
           `</div>`
         ).join("");
       }
     }
-    window.delGm = (idx) => {
-      const em = gmData.accounts[idx].email;
-      gmData.accounts.splice(idx, 1);
-      gmData.tracks = gmData.tracks.filter((t) => t.email !== em);
-      saveGm(); renderGm();
+
+    window.playIdx = (idx) => {
+      const t = (gmData.tracks || [])[idx];
+      if (!t) return;
+      currentTrackIdx = idx;
+      document.getElementById("now-playing-box").style.display = "block";
+      document.getElementById("np-title").textContent = `Loading Ad-Free: ${t.title}`;
+      if (window.AndroidAudioFX) {
+        window.AndroidAudioFX.playAdFreeAudio(t.id, t.title || "", t.artist || "");
+      }
     };
-    window.playAdFree = (vid, title) => {
-      const fr = document.getElementById("adfree-player");
-      fr.style.display = "block";
-      fr.src = `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0`;
-      statusEl.textContent = `Playing Ad-Free: ${title}`;
+
+    window.onAdFreeState = (state, title, detail) => {
+      const npBox = document.getElementById("now-playing-box");
+      const npTitle = document.getElementById("np-title");
+      const pauseBtn = document.getElementById("np-pause");
+      if (state === "loading") {
+        npBox.style.display = "block";
+        npTitle.textContent = `Resolving Ad-Free: ${title}`;
+        statusEl.textContent = `Loading ad-free stream: ${title}`;
+      } else if (state === "playing") {
+        npBox.style.display = "block";
+        npTitle.textContent = `▶ ${title}${detail ? " — " + detail : ""}`;
+        pauseBtn.textContent = "Pause";
+        statusEl.textContent = `Playing Ad-Free: ${title}`;
+      } else if (state === "paused") {
+        pauseBtn.textContent = "Resume";
+      } else if (state === "ended") {
+        const tracks = gmData.tracks || [];
+        if (tracks.length && currentTrackIdx >= 0) {
+          window.playIdx((currentTrackIdx + 1) % tracks.length);
+        }
+      } else if (state === "error") {
+        npTitle.textContent = `${title} (${detail})`;
+        statusEl.textContent = `Stream note: ${detail}`;
+      }
     };
+
+    document.getElementById("np-pause").addEventListener("click", () => {
+      if (!window.AndroidAudioFX) return;
+      const st = window.AndroidAudioFX.toggleAdFreePause();
+      document.getElementById("np-pause").textContent = st === "paused" ? "Resume" : "Pause";
+    });
+    document.getElementById("np-prev").addEventListener("click", () => {
+      const tracks = gmData.tracks || [];
+      if (tracks.length) window.playIdx((currentTrackIdx - 1 + tracks.length) % tracks.length);
+    });
+    document.getElementById("np-next").addEventListener("click", () => {
+      const tracks = gmData.tracks || [];
+      if (tracks.length) window.playIdx((currentTrackIdx + 1) % tracks.length);
+    });
+    document.getElementById("np-ytx").addEventListener("click", () => {
+      const t = (gmData.tracks || [])[currentTrackIdx];
+      const url = t ? `https://www.youtube.com/watch?v=${t.id}` : "https://music.youtube.com";
+      if (window.AndroidAudioFX) window.AndroidAudioFX.openInYtxTube(url);
+    });
+
     document.getElementById("gm-add").addEventListener("click", () => {
       const email = document.getElementById("gm-email").value.trim();
       const url = document.getElementById("gm-url").value.trim();
-      if (gmData.accounts.length >= 3 && !gmData.accounts.some((a) => a.email === email)) { statusEl.textContent = "Maximum 3 Gmail accounts reached."; return; }
+      if (gmData.accounts.length >= 3 && !gmData.accounts.some((a) => a.email.toLowerCase() === email.toLowerCase())) {
+        statusEl.textContent = "Maximum 5 Gmail accounts reached.";
+        return;
+      }
       if (!email.includes("@")) { statusEl.textContent = "Enter or pick a valid Gmail ID."; return; }
-      const m = url.match(/[?&]list=([A-Za-z0-9_-]+)/);
-      if (!m) { statusEl.textContent = "Paste a YouTube playlist URL containing list=..."; return; }
-      gmData.accounts = gmData.accounts.filter((a) => a.email !== email);
-      gmData.accounts.push({ email, listId: m[1] });
+      gmData.accounts = gmData.accounts.filter((a) => a.email.toLowerCase() !== email.toLowerCase());
+      gmData.accounts.push({ email, url });
       saveGm(); renderGm();
-      statusEl.textContent = `Saved ${email}. Tap Sync Playlists.`;
+      runSync();
     });
-    document.getElementById("gm-sync").addEventListener("click", () => {
-      if (!window.AndroidAudioFX) return;
-      const tracks = [];
-      gmData.accounts.forEach((a) => {
-        if (!a.listId) return;
-        const xml = window.AndroidAudioFX.fetchPlaylistFeed(a.listId);
-        if (!xml) return;
-        const doc = new DOMParser().parseFromString(xml, "text/xml");
-        const album = doc.querySelector("feed > title")?.textContent || "Playlist";
-        doc.querySelectorAll("entry").forEach((ent) => {
-          const vid = ent.getElementsByTagName("yt:videoId")[0]?.textContent || "";
-          const title = ent.querySelector("title")?.textContent || vid;
-          if (vid) tracks.push({ email: a.email, album, id: vid, title });
-        });
-      });
-      gmData.tracks = tracks;
+
+    document.getElementById("gm-sync").addEventListener("click", runSync);
+
+    document.getElementById("gm-pc-btn").addEventListener("click", () => {
+      const box = document.getElementById("pc-sync-box");
+      box.style.display = box.style.display === "none" ? "flex" : "none";
+    });
+    document.getElementById("pc-lan-fetch").addEventListener("click", () => {
+      const url = document.getElementById("pc-lan-url").value.trim();
+      if (!url) { statusEl.textContent = "Enter PC MindBlowing URL (run server with --lan)."; return; }
+      if (window.AndroidAudioFX) {
+        statusEl.textContent = "Connecting to PC MindBlowing...";
+        window.AndroidAudioFX.fetchLanSyncBundleAsync(url);
+      }
+    });
+    window.onLanSyncResult = (res) => {
+      if (!res || !res.ok || !res.data) {
+        statusEl.textContent = `PC Sync failed: ${(res && res.error) || "Check PC --lan & Wi-Fi"}`;
+        return;
+      }
+      applyImportedBundle(res.data);
+    };
+    document.getElementById("pc-json-import").addEventListener("click", () => {
+      try {
+        const parsed = JSON.parse(document.getElementById("pc-json-paste").value.trim());
+        applyImportedBundle(parsed);
+      } catch (e) {
+        statusEl.textContent = "Invalid Sync JSON.";
+      }
+    });
+    function applyImportedBundle(d) {
+      gmData.accounts = (d.accounts || []).slice(0, 3).map((a) => ({ email: a.email, url: a.playlist_url || a.url || "" }));
+      gmData.tracks = d.tracks || [];
+      gmData.sections = d.sections || [];
       saveGm(); renderGm();
-      statusEl.textContent = `Synced ${tracks.length} ad-free songs across ${gmData.accounts.length} Gmail(s).`;
-    });
+      document.getElementById("pc-sync-box").style.display = "none";
+      statusEl.textContent = `Imported ${gmData.tracks.length} songs across ${gmData.accounts.length} Gmail(s) from PC!`;
+    }
+
     document.querySelectorAll(".lv-tab").forEach((t) => {
       t.addEventListener("click", () => {
         document.querySelectorAll(".lv-tab").forEach((x) => x.classList.remove("active"));
