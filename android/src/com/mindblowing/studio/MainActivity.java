@@ -805,19 +805,18 @@ public class MainActivity extends Activity {
                             } catch (Throwable ignored) {}
 
                             if (cookies.contains("SAPISID") || cookies.contains("LOGIN_INFO")) {
-                                // Sign-in successful - restore original WebViewClient first
-                                webView.setWebViewClient(originalClient);
-                                // Extract email from page
                                 webView.evaluateJavascript(
-                                    """(function(){ try { var m = document.body.innerText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/); return m ? m[0] : ''; } catch(e){ return ''; } })()"""
-                                ) { jsEmail ->
-                                    String email = jsEmail != null ? jsEmail.replace("\"", "").trim() : "";
-                                    if (email.contains("@") && email.length > 5) {
-                                        // Send picked email back to JavaScript in index.html
-                                        String js = "window.onPhoneGmailPicked && window.onPhoneGmailPicked(" + JSONObject.quote(email) + ");";
-                                        if (webView != null) webView.post(() -> webView.evaluateJavascript(js, null));
+                                    "(function(){ try { var m = document.body.innerText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/); return m ? m[0] : ''; } catch(e){ return ''; } })()",
+                                    jsEmail -> {
+                                        String email = jsEmail != null ? jsEmail.replace("\"", "").trim() : "";
+                                        webView.setWebViewClient(originalClient);
+                                        webView.loadUrl("file:///android_asset/index.html");
+                                        if (email.contains("@") && email.length() > 5) {
+                                            String js = "setTimeout(function(){ window.onPhoneGmailPicked && window.onPhoneGmailPicked(" + JSONObject.quote(email) + "); }, 600);";
+                                            webView.post(() -> webView.evaluateJavascript(js, null));
+                                        }
                                     }
-                                };
+                                );
                             }
                         }
 
