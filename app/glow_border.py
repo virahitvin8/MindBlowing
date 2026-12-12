@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MindBlowing Glow Screen — Moody Lo-Fi Sparkles (No Bubbles) + Auto Synced Lyrics & Wind-of-Dust."""
+"""MindBlowing Glow Screen — Dark 3D Full-Screen Beat Physics, Evergreen HUD & Word/Line Synced Lyrics."""
 
 import argparse
 import colorsys
@@ -23,29 +23,30 @@ import cairo  # noqa: E402
 
 STYLE_CONFIGS = {
     "sleep": {
-        "hue_base": 0.68, "hue_span": 0.14, "sat": 0.55, "flash_gain": 0.0, "spot_gain": 0.12,
-        "max_atoms": 42, "speed": 0.50, "size_mul": 0.70, "fps_ms": 40,
+        "hue_base": 0.68, "hue_span": 0.14, "sat": 0.52, "dark_alpha": 0.34, "flash_gain": 0.0,
+        "spot_gain": 0.16, "max_atoms": 55, "speed": 0.55, "size_mul": 0.75, "fps_ms": 40,
     },
     "study": {
-        "hue_base": 0.56, "hue_span": 0.16, "sat": 0.58, "flash_gain": 0.03, "spot_gain": 0.20,
-        "max_atoms": 52, "speed": 0.65, "size_mul": 0.75, "fps_ms": 36,
+        "hue_base": 0.54, "hue_span": 0.16, "sat": 0.55, "dark_alpha": 0.28, "flash_gain": 0.04,
+        "spot_gain": 0.22, "max_atoms": 65, "speed": 0.70, "size_mul": 0.80, "fps_ms": 36,
     },
     "chill": {
-        "hue_base": 0.78, "hue_span": 0.28, "sat": 0.68, "flash_gain": 0.16, "spot_gain": 0.40,
-        "max_atoms": 80, "speed": 0.85, "size_mul": 0.85, "fps_ms": 33,
+        "hue_base": 0.78, "hue_span": 0.30, "sat": 0.66, "dark_alpha": 0.38, "flash_gain": 0.22,
+        "spot_gain": 0.45, "max_atoms": 95, "speed": 0.90, "size_mul": 0.90, "fps_ms": 33,
     },
     "party": {
-        "hue_base": 0.0, "hue_span": 1.0, "sat": 0.85, "flash_gain": 0.70, "spot_gain": 0.85,
-        "max_atoms": 100, "speed": 1.20, "size_mul": 0.95, "fps_ms": 30,
+        "hue_base": 0.0, "hue_span": 1.0, "sat": 0.85, "dark_alpha": 0.32, "flash_gain": 0.80,
+        "spot_gain": 0.90, "max_atoms": 120, "speed": 1.25, "size_mul": 1.00, "fps_ms": 30,
     },
     "all": {
-        # Evergreen futuristic palette: emerald-cyan + deep violet/indigo
-        "hue_base": 0.44, "hue_span": 0.36, "sat": 0.68, "flash_gain": 0.28, "spot_gain": 0.44,
-        "max_atoms": 85, "speed": 0.90, "size_mul": 0.85, "fps_ms": 33,
+        # Dark Evergreen Futuristic: emerald-cyan + deep violet
+        "hue_base": 0.44, "hue_span": 0.36, "sat": 0.68, "dark_alpha": 0.36, "flash_gain": 0.34,
+        "spot_gain": 0.55, "max_atoms": 100, "speed": 0.95, "size_mul": 0.90, "fps_ms": 33,
     },
 }
 
 LRC_LINE_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)")
+LIVE_CHANNEL_RE = re.compile(r"^(music\s*box\s*(hits|dance|classic|sexy|brazil|polska).*|live\s*tv|iptv.*)$", re.I)
 
 
 def parse_lrc(lrc_text: str):
@@ -54,7 +55,7 @@ def parse_lrc(lrc_text: str):
         m = LRC_LINE_RE.match(raw.strip())
         if m:
             sec = int(m.group(1)) * 60.0 + float(m.group(2))
-            txt = m.group(3).strip()
+            txt = re.sub(r"<\d+:\d+(?:\.\d+)?>", "", m.group(3)).strip()
             if txt:
                 lines.append((sec, txt))
     lines.sort(key=lambda item: item[0])
@@ -62,9 +63,9 @@ def parse_lrc(lrc_text: str):
 
 
 def fetch_lyrics(query: str):
-    """Fetch synced (or plain) lyrics from lrclib.net for the current track."""
+    """Fetch synced (or plain) lyrics from lrclib.net for real song tracks."""
     clean = re.sub(r"\(.*?\)|\[.*?\]|official\s*(music\s*)?video|lyrics|hd|4k", "", query, flags=re.I).strip()
-    if not clean or len(clean) < 3:
+    if not clean or len(clean) < 3 or LIVE_CHANNEL_RE.match(clean):
         return [], []
     url = "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": clean})
     try:
@@ -104,8 +105,8 @@ class GlowBorderWindow(Gtk.Window):
         self.plain_lyrics = []
         self.current_lyric = ""
         self.next_lyric = ""
+        self.word_progress = 1.0  # 0.0 -> 1.0 across words in current_lyric
         self.lyric_alpha = 0.0
-        self._last_lyric_change = 0.0
 
         self._stop = False
         self._needs_clear = False
@@ -238,26 +239,37 @@ class GlowBorderWindow(Gtk.Window):
                 if not self.synced_lyrics and not self.plain_lyrics:
                     self.current_lyric = f"♪  {query}"
                     self.next_lyric = ""
+                    self.word_progress = 1.0
                     self.lyric_alpha = 1.0
 
             if self.synced_lyrics:
                 cur_line = ""
                 nxt_line = ""
+                cur_ts = 0.0
+                nxt_ts = 0.0
                 for idx, (ts, txt) in enumerate(self.synced_lyrics):
-                    if ts <= pos_sec + 0.35:
+                    if ts <= pos_sec + 0.30:
                         cur_line = txt
-                        nxt_line = self.synced_lyrics[idx + 1][1] if idx + 1 < len(self.synced_lyrics) else ""
+                        cur_ts = ts
+                        if idx + 1 < len(self.synced_lyrics):
+                            nxt_ts, nxt_line = self.synced_lyrics[idx + 1]
+                        else:
+                            nxt_ts, nxt_line = cur_ts + 4.0, ""
                     else:
                         break
-                if cur_line and cur_line != self.current_lyric:
-                    self.current_lyric = cur_line
-                    self.next_lyric = nxt_line
-                    self.lyric_alpha = 1.0
-                    self._last_lyric_change = time.time()
-                    self._spawn_lyric_dust()
+                if cur_line:
+                    dur = max(0.8, nxt_ts - cur_ts)
+                    self.word_progress = max(0.0, min(1.0, (pos_sec + 0.30 - cur_ts) / dur))
+                    if cur_line != self.current_lyric:
+                        self.current_lyric = cur_line
+                        self.next_lyric = nxt_line
+                        self.lyric_alpha = 1.0
+                        self._spawn_lyric_dust()
             elif self.plain_lyrics:
                 now = time.time()
-                if now - last_plain_step >= 4.2 or not self.current_lyric:
+                elapsed = now - last_plain_step
+                self.word_progress = max(0.0, min(1.0, elapsed / 4.0))
+                if elapsed >= 4.0 or not self.current_lyric:
                     last_plain_step = now
                     self.current_lyric = self.plain_lyrics[plain_idx % len(self.plain_lyrics)]
                     self.next_lyric = self.plain_lyrics[(plain_idx + 1) % len(self.plain_lyrics)]
@@ -265,10 +277,10 @@ class GlowBorderWindow(Gtk.Window):
                     self.lyric_alpha = 1.0
                     self._spawn_lyric_dust()
 
-            for _ in range(5):
+            for _ in range(3):
                 if self._stop:
                     return
-                time.sleep(0.1)
+                time.sleep(0.08)
 
     def _audio_loop(self):
         if shutil.which("parec"):
@@ -291,7 +303,7 @@ class GlowBorderWindow(Gtk.Window):
                 rms = math.sqrt(sum(s * s for s in samples) / count) / 32768.0
                 target = 0.0 if rms < 0.003 else min(1.0, (rms - 0.003) * 7.5)
                 if target > self.audio_level:
-                    self.audio_level = self.audio_level * 0.38 + target * 0.62
+                    self.audio_level = self.audio_level * 0.36 + target * 0.64
                 else:
                     self.audio_level = self.audio_level * 0.84 + target * 0.16
             proc.terminate()
@@ -309,7 +321,7 @@ class GlowBorderWindow(Gtk.Window):
             if win is not None:
                 win.raise_()
 
-        self.bass_flash *= 0.80
+        self.bass_flash *= 0.78
         if not self.synced_lyrics and not self.plain_lyrics and self.lyric_alpha > 0.0:
             self.lyric_alpha = max(0.0, self.lyric_alpha - 0.006)
             if 0.0 < self.lyric_alpha < 0.4 and random.random() < 0.6:
@@ -318,11 +330,11 @@ class GlowBorderWindow(Gtk.Window):
         if self.audio_level > 0.012:
             spd = self.cfg["speed"]
             self.hue = (self.hue + (0.002 + self.audio_level * 0.018) * spd) % 1.0
-            self.phase = (self.phase + (0.04 + self.audio_level * 0.20) * spd) % (math.tau * 8)
+            self.phase = (self.phase + (0.045 + self.audio_level * 0.22) * spd) % (math.tau * 8)
             self.avg_level = self.avg_level * 0.88 + self.audio_level * 0.12
-            beat = self.audio_level > max(0.065, self.avg_level * 1.22)
+            beat = self.audio_level > max(0.065, self.avg_level * 1.20)
             if beat:
-                self.bass_flash = min(1.0, self.bass_flash + 0.50 + self.audio_level * 0.40)
+                self.bass_flash = min(1.0, self.bass_flash + 0.58 + self.audio_level * 0.42)
             self._spawn_sparkles(beat)
 
         had_visuals = bool(self.particles or self.dust or self.lyric_alpha > 0.02 or self.bass_flash > 0.02)
@@ -345,14 +357,14 @@ class GlowBorderWindow(Gtk.Window):
     def _spawn_lyric_dust(self):
         alloc = self.get_allocation()
         w, h = max(1, alloc.width), max(1, alloc.height)
-        for _ in range(6):
-            if len(self.dust) >= 200:
+        for _ in range(7):
+            if len(self.dust) >= 220:
                 break
-            cx = w * 0.5 + random.uniform(-220.0, 220.0)
+            cx = w * 0.5 + random.uniform(-240.0, 240.0)
             cy = h - 92.0 + random.uniform(-16.0, 16.0)
             self.dust.append([
                 cx, cy,
-                random.uniform(1.4, 4.2), random.uniform(-1.4, 0.8),
+                random.uniform(1.5, 4.5), random.uniform(-1.5, 0.8),
                 random.uniform(1.0, 2.2), self._pick_hue(),
                 24.0, 24.0,
             ])
@@ -362,29 +374,37 @@ class GlowBorderWindow(Gtk.Window):
         w, h = max(1, alloc.width), max(1, alloc.height)
         if len(self.particles) > self.cfg["max_atoms"]:
             return
-        count = int((3 + self.audio_level * 8) * self.cfg["speed"]) if beat else int(1 + self.audio_level * 2)
+        count = int((5 + self.audio_level * 10) * self.cfg["speed"]) if beat else int(1 + self.audio_level * 3)
         for _ in range(max(1, count)):
-            edge = random.randint(0, 3)
-            pos = random.random()
-            spd = (2.6 + self.audio_level * 8.5) * self.cfg["speed"] * (1.35 if beat else 0.85)
-            tang = random.uniform(-1.0, 1.0) * (2.5 + self.audio_level * 3.5)
-            if edge == 0:
-                x, y, vx, vy = pos * w, 4.0, tang, spd
-            elif edge == 1:
-                x, y, vx, vy = w - 4.0, pos * h, -spd, tang
-            elif edge == 2:
-                x, y, vx, vy = pos * w, h - 4.0, tang, -spd
+            # Cover whole screen on beats + edge drift for continuous 3D depth
+            if beat or random.random() < 0.55:
+                x = random.uniform(20.0, w - 20.0)
+                y = random.uniform(20.0, h - 20.0)
+                ang = random.uniform(0.0, math.tau)
+                spd = (1.8 + self.audio_level * 6.5) * self.cfg["speed"]
+                vx, vy = math.cos(ang) * spd, math.sin(ang) * spd
             else:
-                x, y, vx, vy = 4.0, pos * h, spd, tang
-            z = random.uniform(0.50, 1.35)
-            vz = random.uniform(-0.012, 0.012)
-            sz = random.uniform(1.0, 2.2) * self.cfg["size_mul"] * (1.15 if beat else 0.90)
-            life = random.uniform(40.0, 76.0)
+                edge = random.randint(0, 3)
+                pos = random.random()
+                spd = (2.8 + self.audio_level * 8.5) * self.cfg["speed"]
+                tang = random.uniform(-1.0, 1.0) * 3.0
+                if edge == 0:
+                    x, y, vx, vy = pos * w, 4.0, tang, spd
+                elif edge == 1:
+                    x, y, vx, vy = w - 4.0, pos * h, -spd, tang
+                elif edge == 2:
+                    x, y, vx, vy = pos * w, h - 4.0, tang, -spd
+                else:
+                    x, y, vx, vy = 4.0, pos * h, spd, tang
+            z = random.uniform(0.35, 1.75)
+            vz = random.uniform(-0.018, 0.018)
+            sz = random.uniform(1.0, 2.4) * self.cfg["size_mul"] * (1.20 if beat else 0.90)
+            life = random.uniform(42.0, 80.0)
             self.particles.append([x, y, z, vx, vy, vz, sz, self._pick_hue(), life, life])
 
     def _step_physics(self):
         n = len(self.particles)
-        interact_r2 = 90.0 * 90.0
+        interact_r2 = 110.0 * 110.0
         for i in range(n):
             pi = self.particles[i]
             for j in range(i + 1, n):
@@ -395,31 +415,31 @@ class GlowBorderWindow(Gtk.Window):
                 if 4.0 < d2 < interact_r2:
                     d = math.sqrt(d2)
                     nx, ny = dx / d, dy / d
-                    if d < 30.0:
-                        f = (30.0 - d) * 0.04
+                    if d < 32.0:
+                        f = (32.0 - d) * 0.042
                         pi[3] -= nx * f
                         pi[4] -= ny * f
                         pj[3] += nx * f
                         pj[4] += ny * f
                     else:
-                        f = 0.05
-                        pi[3] += (nx * f - ny * 0.035)
-                        pi[4] += (ny * f + nx * 0.035)
-                        pj[3] -= (nx * f - ny * 0.035)
-                        pj[4] -= (ny * f + nx * 0.035)
+                        f = 0.055
+                        pi[3] += (nx * f - ny * 0.04)
+                        pi[4] += (ny * f + nx * 0.04)
+                        pj[3] -= (nx * f - ny * 0.04)
+                        pj[4] -= (ny * f + nx * 0.04)
 
         alive_p = []
         for p in self.particles:
-            wind_x = math.sin(self.phase * 0.8 + p[1] * 0.012) * (0.26 + self.audio_level * 0.55)
-            wind_y = math.cos(self.phase * 0.7 + p[0] * 0.012) * (0.20 + self.audio_level * 0.45)
+            wind_x = math.sin(self.phase * 0.8 + p[1] * 0.012) * (0.28 + self.audio_level * 0.6)
+            wind_y = math.cos(self.phase * 0.7 + p[0] * 0.012) * (0.22 + self.audio_level * 0.5)
             p[3] = (p[3] + wind_x) * 0.965
             p[4] = (p[4] + wind_y) * 0.965
             p[0] += p[3] * p[2]
             p[1] += p[4] * p[2]
-            p[2] = max(0.35, min(1.5, p[2] + p[5]))
+            p[2] = max(0.30, min(1.80, p[2] + p[5]))
             p[8] -= 1.0
             if p[8] > 0:
-                if p[8] < 12.0 and len(self.dust) < 200 and random.random() < 0.45:
+                if p[8] < 12.0 and len(self.dust) < 220 and random.random() < 0.45:
                     self.dust.append([
                         p[0], p[1],
                         p[3] * 0.7 + random.uniform(-1.5, 2.5),
@@ -469,32 +489,39 @@ class GlowBorderWindow(Gtk.Window):
 
         alloc = self.get_allocation()
         w, h = max(1, alloc.width), max(1, alloc.height)
-        sat = self.cfg.get("sat", 0.65)
+        sat = self.cfg.get("sat", 0.68)
         cr.set_operator(cairo.OPERATOR_OVER)
 
-        # Beat/Bass-reactive moody focus lights & edge flash
+        # Dark moody beat-reactive full-screen depth wash
+        dark_a = self.cfg.get("dark_alpha", 0.34) * (0.45 + 0.55 * min(1.0, self.audio_level + self.bass_flash * 0.6))
+        if dark_a > 0.02:
+            cr.set_source_rgba(0.01, 0.015, 0.03, dark_a)
+            cr.rectangle(0, 0, w, h)
+            cr.fill()
+
+        # Beat/Bass-reactive moody focus lights & edge flash across full screen
         if self.bass_flash > 0.02:
             fr, fg, fb = colorsys.hsv_to_rgb(self.hue, sat, 0.95)
-            flash_a = self.bass_flash * 0.14 * self.cfg["flash_gain"]
+            flash_a = self.bass_flash * 0.18 * self.cfg["flash_gain"]
             if flash_a > 0.005:
-                cr.set_line_width(10.0 + self.bass_flash * 16.0)
+                cr.set_line_width(12.0 + self.bass_flash * 18.0)
                 cr.set_source_rgba(fr, fg, fb, flash_a)
                 cr.rectangle(0, 0, w, h)
                 cr.stroke()
 
-            spot_a = (0.04 + self.bass_flash * 0.18) * self.cfg["spot_gain"]
+            spot_a = (0.04 + self.bass_flash * 0.16) * self.cfg["spot_gain"]
             if spot_a > 0.005:
-                beam_len = min(w, h) * (0.24 + self.bass_flash * 0.18)
-                for cx, cy, a0 in ((0, 0, 0.35), (w, 0, math.pi - 0.35), (0, h, -0.35), (w, h, -math.pi + 0.35)):
+                beam_len = max(w, h) * (0.45 + self.bass_flash * 0.35)
+                for cx, cy, a0 in ((0, 0, 0.45), (w, 0, math.pi - 0.45), (0, h, -0.45), (w, h, -math.pi + 0.45)):
                     sr, sg, sb = colorsys.hsv_to_rgb((self.hue + cx * 0.00015 + cy * 0.00015) % 1.0, sat, 0.95)
                     cr.set_source_rgba(sr, sg, sb, spot_a)
                     cr.move_to(cx, cy)
-                    cr.line_to(cx + math.cos(a0 - 0.20) * beam_len, cy + math.sin(a0 - 0.20) * beam_len)
-                    cr.line_to(cx + math.cos(a0 + 0.20) * beam_len, cy + math.sin(a0 + 0.20) * beam_len)
+                    cr.line_to(cx + math.cos(a0 - 0.18) * beam_len, cy + math.sin(a0 - 0.18) * beam_len)
+                    cr.line_to(cx + math.cos(a0 + 0.18) * beam_len, cy + math.sin(a0 + 0.18) * beam_len)
                     cr.close_path()
                     cr.fill()
 
-        # Evergreen Futuristic Holographic Corner Brackets & Edge Spectrum Ticks
+        # Evergreen Futuristic Corner Brackets & Side Spectrum Ticks
         hr, hg, hb = colorsys.hsv_to_rgb(self.hue, sat * 0.85, 1.0)
         hud_a = 0.22 + min(0.55, self.audio_level * 0.65 + self.bass_flash * 0.25)
         brk = 34.0 + self.bass_flash * 14.0
@@ -507,7 +534,6 @@ class GlowBorderWindow(Gtk.Window):
             cr.line_to(cx, cy + sy * brk)
         cr.stroke()
 
-        # Minimalist futuristic side-edge equalizer ticks (12 per side)
         if self.audio_level > 0.015:
             cr.set_line_width(1.4)
             for idx in range(12):
@@ -522,10 +548,10 @@ class GlowBorderWindow(Gtk.Window):
                 cr.line_to(w - 6.0 - tick_len, ty)
                 cr.stroke()
 
-        # Subtle energy filaments between reacting sparkles
+        # 3D Constellation energy filaments across the whole screen
         n = len(self.particles)
-        link_r2 = 85.0 * 85.0
-        cr.set_line_width(0.9)
+        link_r2 = 110.0 * 110.0
+        cr.set_line_width(0.95)
         for i in range(n):
             pi = self.particles[i]
             for j in range(i + 1, n):
@@ -536,20 +562,20 @@ class GlowBorderWindow(Gtk.Window):
                 if d2 < link_r2:
                     strength = (1.0 - d2 / link_r2) * min(pi[8] / pi[9], pj[8] / pj[9])
                     lr, lg, lb = colorsys.hsv_to_rgb(pi[7], sat, 0.95)
-                    cr.set_source_rgba(lr, lg, lb, strength * 0.28)
+                    cr.set_source_rgba(lr, lg, lb, strength * 0.32)
                     cr.move_to(pi[0], pi[1])
                     cr.line_to(pj[0], pj[1])
                     cr.stroke()
 
-        # Moody lo-fi 4-point star sparkles (no round bubbles)
+        # 3D Dark-Moody Sparkles (zero round bubbles)
         for x, y, z, _vx, _vy, _vz, sz, p_hue, life, max_life in self.particles:
             frac = life / max_life
             twinkle = 0.55 + 0.45 * math.sin(self.phase * 3.1 + x * 0.04 + y * 0.03)
             alpha = min(1.0, frac * 1.1) * twinkle * (0.55 + 0.40 * min(1.2, z))
             pr, pg, pb = colorsys.hsv_to_rgb(p_hue, sat, 0.95)
             self._draw_sparkle(
-                cr, x, y, sz * z * 2.3,
-                min(1.0, pr + 0.30), min(1.0, pg + 0.30), min(1.0, pb + 0.30), alpha * 0.90,
+                cr, x, y, sz * z * 2.4,
+                min(1.0, pr + 0.30), min(1.0, pg + 0.30), min(1.0, pb + 0.30), alpha * 0.92,
             )
 
         # Wind-of-dust twinkling micro-sparkles
@@ -557,19 +583,18 @@ class GlowBorderWindow(Gtk.Window):
             frac = life / max_life
             tw = 0.5 + 0.5 * math.sin(self.phase * 4.0 + dx * 0.07)
             dr, dg, db = colorsys.hsv_to_rgb(d_hue, sat, 0.95)
-            self._draw_sparkle(cr, dx, dy, max(1.2, dsz * 1.8), dr, dg, db, frac * tw * 0.78)
+            self._draw_sparkle(cr, dx, dy, max(1.2, dsz * 1.8), dr, dg, db, frac * tw * 0.80)
 
-        # Auto Synced Futuristic Lo-Fi Lyrics HUD
+        # Auto Word-by-Word / Line-by-Line Synced Lyrics HUD
         if self.lyric_alpha > 0.02 and self.current_lyric:
             la = min(1.0, self.lyric_alpha)
-            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.75, 1.0)
+            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.80, 1.0)
             cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
             cr.set_font_size(24.0)
             ext = cr.text_extents(self.current_lyric)
             tx = (w - ext.width) * 0.5
             ty = h - 92.0
 
-            # Futuristic glowing HUD wings flanking the current lyric
             wing = 28.0 + self.audio_level * 24.0
             cr.set_line_width(1.4)
             cr.set_source_rgba(tr, tg, tb, la * 0.55)
@@ -579,12 +604,21 @@ class GlowBorderWindow(Gtk.Window):
             cr.line_to(tx + ext.width + 16.0 + wing, ty - 7.0)
             cr.stroke()
 
-            cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.55)
-            cr.move_to(tx + 2, ty + 2)
-            cr.show_text(self.current_lyric)
-            cr.set_source_rgba(min(1.0, tr + 0.35), min(1.0, tg + 0.35), min(1.0, tb + 0.35), la * 0.95)
-            cr.move_to(tx, ty)
-            cr.show_text(self.current_lyric)
+            words = self.current_lyric.split(" ")
+            active_count = max(1, int(math.ceil(len(words) * self.word_progress)))
+            cur_x = tx
+            space_w = cr.text_extents(" ").x_advance
+            for idx, word in enumerate(words):
+                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.65)
+                cr.move_to(cur_x + 2, ty + 2)
+                cr.show_text(word)
+                if idx < active_count:
+                    cr.set_source_rgba(min(1.0, tr + 0.45), min(1.0, tg + 0.45), min(1.0, tb + 0.45), la * 0.98)
+                else:
+                    cr.set_source_rgba(0.75, 0.78, 0.85, la * 0.45)
+                cr.move_to(cur_x, ty)
+                cr.show_text(word)
+                cur_x += cr.text_extents(word).x_advance + space_w
 
             if self.next_lyric:
                 cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
@@ -592,7 +626,7 @@ class GlowBorderWindow(Gtk.Window):
                 ext2 = cr.text_extents(self.next_lyric)
                 tx2 = (w - ext2.width) * 0.5
                 ty2 = h - 62.0
-                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.40)
+                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.45)
                 cr.move_to(tx2 + 1.5, ty2 + 1.5)
                 cr.show_text(self.next_lyric)
                 cr.set_source_rgba(0.85, 0.85, 0.92, la * 0.55)
