@@ -282,12 +282,30 @@ function bindStudio() {
     const res = await fetch("/api/glow-screen", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: glowOn })
+      body: JSON.stringify({ enabled: glowOn, style: "all" })
     });
     const data = await res.json();
     glowBtn.classList.toggle("active", glowOn);
     glowBtn.textContent = glowOn ? "RGB / Full-Color Glow Screen: ON" : "RGB / Full-Color Glow Screen: OFF";
     showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+  });
+
+  document.querySelectorAll(".vibe-mode-btn").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      document.querySelectorAll(".vibe-mode-btn").forEach((b) => b.classList.remove("active"));
+      chip.classList.add("active");
+      const vibe = chip.dataset.vibe;
+      const res = await fetch("/api/vibe-mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vibe })
+      });
+      const data = await res.json();
+      glowOn = Boolean(data.glow_enabled);
+      glowBtn.classList.toggle("active", glowOn);
+      glowBtn.textContent = glowOn ? "RGB / Full-Color Glow Screen: ON" : "RGB / Full-Color Glow Screen: OFF";
+      showStudioStatus(data.ok ? data.message : `Error: ${data.error}`);
+    });
   });
 
   document.querySelectorAll(".video-mode-btn").forEach((chip) => {

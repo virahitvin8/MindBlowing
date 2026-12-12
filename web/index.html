@@ -32,7 +32,15 @@
       <!-- SECTION 1: SYSTEM-WIDE BACKGROUND AUDIO MODES -->
       <div class="card section-card">
         <h2>1. Woofer 200% &amp; Background Audio Modes</h2>
-        <p class="muted-text">Starts at 0% Master Boost (original song quality). Pick any Section 1 mode below, then adjust Volume Boost separately.</p>
+        <p class="muted-text">Starts at 0% Master Boost (original song quality). Pick any single Vibe below (sets both Sound + 3D Fullscreen RGB Visuals together), or customize Section 1 &amp; 2 separately.</p>
+        <div class="chip-grid" id="vibe-chips" style="margin-bottom:0.8rem;">
+          <button class="mode-chip vibe-mode-btn" data-vibe="all" style="border-color:var(--accent3);">All Effects Merged (3D + Beat Flash)</button>
+          <button class="mode-chip vibe-mode-btn" data-vibe="sleep">Sleep / Night Chill</button>
+          <button class="mode-chip vibe-mode-btn" data-vibe="study">Study / Deep Focus</button>
+          <button class="mode-chip vibe-mode-btn" data-vibe="chill">Chill / High (Weed)</button>
+          <button class="mode-chip vibe-mode-btn" data-vibe="party">Party / Drinks (Alcohol)</button>
+          <button class="mode-chip vibe-mode-btn active" data-vibe="off">Vibe Effects: OFF</button>
+        </div>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:0.8rem;">
           <span style="font-size:0.82rem;color:var(--muted);min-width:104px;">Master Boost</span>
           <input id="volume-slider" type="range" min="0" max="100" step="5" value="0" style="flex:1;accent-color:var(--accent);" />

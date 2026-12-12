@@ -882,7 +882,7 @@ def run_conflict_health_check() -> dict:
     return {"ok": True, "report": proc.stdout.strip()}
 
 
-def toggle_glow_screen(enabled: bool) -> dict:
+def toggle_glow_screen(enabled: bool, style: str = "all") -> dict:
     global GLOW_PROC
     if GLOW_PROC is not None:
         try:
@@ -897,10 +897,44 @@ def toggle_glow_screen(enabled: bool) -> dict:
         script = ROOT_DIR / "app" / "glow_border.py"
         if not script.exists():
             return {"ok": False, "error": "glow_border.py not found."}
-        GLOW_PROC = subprocess.Popen([py, str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return {"ok": True, "enabled": True, "message": "RGB / Full-Color Glow Screen ON (reacts to music across YouTube, Chrome & VLC)"}
+        GLOW_PROC = subprocess.Popen(
+            [py, str(script), "--style", style],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "enabled": True, "style": style, "message": f"3D RGB Glow Screen ON ({style}) — works over fullscreen VLC"}
 
     return {"ok": True, "enabled": False, "message": "Glow Screen OFF"}
+
+
+VIBE_PRESETS = {
+    "sleep": ("MindBlowing - Sleep & Night Chill", "sleep", "Sleep / Night Chill (soft warm audio + gentle slow dust)"),
+    "study": ("MindBlowing - Study & Deep Focus", "study", "Study / Deep Focus (clear audio + calm focus dust)"),
+    "chill": ("MindBlowing - High & Psychedelic", "chill", "Chill / High (deep spatial reverb + 3D physics + aurora)"),
+    "party": ("MindBlowing - Party & Drinks", "party", "Party / Drinks (heavy bass + beat RGB focus flash + shockwaves)"),
+    "all": ("NouTube - Lo-Fi & Reverb", "all", "All Effects Merged (3D physics + beat flash + focus lights + wind dust)"),
+}
+
+
+def apply_vibe_mode(vibe: str) -> dict:
+    vibe = (vibe or "off").strip().lower()
+    if vibe == "off":
+        apply_easyeffects_preset("__bypass__")
+        toggle_glow_screen(False)
+        return {"ok": True, "vibe": "off", "glow_enabled": False, "message": "All MindBlowing Sound & 3D RGB Visuals OFF"}
+    if vibe not in VIBE_PRESETS:
+        return {"ok": False, "error": f"Unknown vibe: {vibe}"}
+    preset_name, glow_style, desc = VIBE_PRESETS[vibe]
+    audio_res = apply_easyeffects_preset(preset_name)
+    glow_res = toggle_glow_screen(True, style=glow_style)
+    return {
+        "ok": bool(audio_res.get("ok") and glow_res.get("ok")),
+        "vibe": vibe,
+        "preset": preset_name,
+        "glow_enabled": True,
+        "message": f"Active Vibe: {desc}",
+    }
 
 
 def stop_background_engine():
@@ -1168,7 +1202,9 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/apply-video-mode":
             return self._send_json(apply_system_video_mode(payload.get("mode", "normal")))
         if parsed.path == "/api/glow-screen":
-            return self._send_json(toggle_glow_screen(bool(payload.get("enabled", False))))
+            return self._send_json(toggle_glow_screen(bool(payload.get("enabled", False)), str(payload.get("style", "all"))))
+        if parsed.path == "/api/vibe-mode":
+            return self._send_json(apply_vibe_mode(str(payload.get("vibe", "off"))))
         if parsed.path == "/api/toggle-surround":
             return self._send_json(toggle_virtual_surround(bool(payload.get("enabled", False))))
         if parsed.path == "/api/set-volume":
