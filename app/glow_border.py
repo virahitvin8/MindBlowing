@@ -39,8 +39,9 @@ STYLE_CONFIGS = {
         "max_atoms": 100, "speed": 1.20, "size_mul": 0.95, "fps_ms": 30,
     },
     "all": {
-        "hue_base": 0.76, "hue_span": 0.34, "sat": 0.65, "flash_gain": 0.26, "spot_gain": 0.42,
-        "max_atoms": 80, "speed": 0.85, "size_mul": 0.80, "fps_ms": 33,
+        # Evergreen futuristic palette: emerald-cyan + deep violet/indigo
+        "hue_base": 0.44, "hue_span": 0.36, "sat": 0.68, "flash_gain": 0.28, "spot_gain": 0.44,
+        "max_atoms": 85, "speed": 0.90, "size_mul": 0.85, "fps_ms": 33,
     },
 }
 
@@ -493,6 +494,34 @@ class GlowBorderWindow(Gtk.Window):
                     cr.close_path()
                     cr.fill()
 
+        # Evergreen Futuristic Holographic Corner Brackets & Edge Spectrum Ticks
+        hr, hg, hb = colorsys.hsv_to_rgb(self.hue, sat * 0.85, 1.0)
+        hud_a = 0.22 + min(0.55, self.audio_level * 0.65 + self.bass_flash * 0.25)
+        brk = 34.0 + self.bass_flash * 14.0
+        pad = 16.0
+        cr.set_source_rgba(hr, hg, hb, hud_a)
+        cr.set_line_width(1.6 + self.bass_flash * 1.2)
+        for cx, cy, sx, sy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
+            cr.move_to(cx + sx * brk, cy)
+            cr.line_to(cx, cy)
+            cr.line_to(cx, cy + sy * brk)
+        cr.stroke()
+
+        # Minimalist futuristic side-edge equalizer ticks (12 per side)
+        if self.audio_level > 0.015:
+            cr.set_line_width(1.4)
+            for idx in range(12):
+                ty = h * (0.20 + idx * 0.055)
+                wave = 0.35 + 0.65 * abs(math.sin(self.phase * 1.8 + idx * 0.55))
+                tick_len = 6.0 + self.audio_level * 26.0 * wave
+                tr, tg, tb = colorsys.hsv_to_rgb((self.hue + idx * 0.025) % 1.0, sat, 1.0)
+                cr.set_source_rgba(tr, tg, tb, 0.25 + self.audio_level * 0.50)
+                cr.move_to(6.0, ty)
+                cr.line_to(6.0 + tick_len, ty)
+                cr.move_to(w - 6.0, ty)
+                cr.line_to(w - 6.0 - tick_len, ty)
+                cr.stroke()
+
         # Subtle energy filaments between reacting sparkles
         n = len(self.particles)
         link_r2 = 85.0 * 85.0
@@ -530,7 +559,7 @@ class GlowBorderWindow(Gtk.Window):
             dr, dg, db = colorsys.hsv_to_rgb(d_hue, sat, 0.95)
             self._draw_sparkle(cr, dx, dy, max(1.2, dsz * 1.8), dr, dg, db, frac * tw * 0.78)
 
-        # Auto Synced Lo-Fi Lyrics Overlay
+        # Auto Synced Futuristic Lo-Fi Lyrics HUD
         if self.lyric_alpha > 0.02 and self.current_lyric:
             la = min(1.0, self.lyric_alpha)
             tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.75, 1.0)
@@ -539,6 +568,17 @@ class GlowBorderWindow(Gtk.Window):
             ext = cr.text_extents(self.current_lyric)
             tx = (w - ext.width) * 0.5
             ty = h - 92.0
+
+            # Futuristic glowing HUD wings flanking the current lyric
+            wing = 28.0 + self.audio_level * 24.0
+            cr.set_line_width(1.4)
+            cr.set_source_rgba(tr, tg, tb, la * 0.55)
+            cr.move_to(tx - 16.0 - wing, ty - 7.0)
+            cr.line_to(tx - 14.0, ty - 7.0)
+            cr.move_to(tx + ext.width + 14.0, ty - 7.0)
+            cr.line_to(tx + ext.width + 16.0 + wing, ty - 7.0)
+            cr.stroke()
+
             cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.55)
             cr.move_to(tx + 2, ty + 2)
             cr.show_text(self.current_lyric)
