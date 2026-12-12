@@ -260,8 +260,8 @@ class GlowBorderWindow(Gtk.Window):
         w, h = max(320, alloc.width), max(240, alloc.height)
         if len(self.particles) > self.cfg["max_atoms"]:
             return
-        border_w = min(105.0, w * 0.08)
-        border_h = min(62.0, h * 0.06)
+        border_w = min(155.0, w * 0.12)
+        border_h = min(90.0, h * 0.09)
         count = int(2 + self.audio_level * 3) if beat else 1
         for _ in range(count):
             edge = random.randint(0, 3)
@@ -284,8 +284,8 @@ class GlowBorderWindow(Gtk.Window):
     def _step_sparkles(self):
         alloc = self.get_allocation()
         w, h = max(320, alloc.width), max(240, alloc.height)
-        border_w = min(115.0, w * 0.085)
-        border_h = min(66.0, h * 0.065)
+        border_w = min(165.0, w * 0.125)
+        border_h = min(96.0, h * 0.095)
         alive = []
         for p in self.particles:
             p[0] += p[2]
@@ -308,7 +308,7 @@ class GlowBorderWindow(Gtk.Window):
 
     def _draw_3d_bar(self, cr: cairo.Context, x: float, y: float, bw: float, bh: float, r: float, g: float, b: float, alpha: float):
         cr.set_source_rgba(r * 0.28, g * 0.28, b * 0.28, alpha * 0.72)
-        cr.rectangle(x + 2.5, y + 2.5, bw, bh)
+        cr.rectangle(x + 3.5, y + 3.5, bw, bh)
         cr.fill()
         cr.set_source_rgba(r, g, b, alpha)
         cr.rectangle(x, y, bw, bh)
@@ -328,9 +328,9 @@ class GlowBorderWindow(Gtk.Window):
         cr.set_operator(cairo.OPERATOR_OVER)
 
         # 1) Live Ambilight Border Mirror (synced to video colors & beat intensity)
-        mirror_a = min(0.66, 0.30 + self.audio_level * 0.24 + self.bass_flash * 0.14)
-        bw = w * 0.22
-        bh = h * 0.14
+        mirror_a = min(0.70, 0.34 + self.audio_level * 0.26 + self.bass_flash * 0.14)
+        bw = w * 0.28
+        bh = h * 0.20
         for (x0, y0, x1, y1, rx, ry, rw, rh, ec, mult) in (
             (0, 0, bw, 0, 0, 0, bw, h, self.edge_colors[0], 1.0),
             (w, 0, w - bw, 0, w - bw, 0, bw, h, self.edge_colors[1], 1.0),
@@ -361,9 +361,9 @@ class GlowBorderWindow(Gtk.Window):
         # 3) Korean Pro Broadcast 24-Band 3D Sound Bars + Peak-Hold Caps on all 4 borders
         if self.audio_level > 0.01:
             n_bars = 24
-            bar_thick = 3.5
-            max_len_lr = 46.0
-            max_len_tb = 30.0
+            bar_thick = 7.0
+            max_len_lr = 78.0
+            max_len_tb = 48.0
             for i in range(n_bars):
                 bval = min(1.0, self.bands[i] + self.audio_level * 0.20)
                 pval = min(1.0, self.peaks[i] + self.audio_level * 0.20)
@@ -402,10 +402,10 @@ class GlowBorderWindow(Gtk.Window):
         cr.stroke()
 
         hr, hg, hb = colorsys.hsv_to_rgb(self.hue, sat * 0.75, 1.0)
-        brk = 28.0 + self.bass_flash * 10.0
+        brk = 42.0 + self.bass_flash * 16.0
         pad = 10.0
         cr.set_source_rgba(hr, hg, hb, hud_a)
-        cr.set_line_width(2.0)
+        cr.set_line_width(3.0)
         for cx, cy, sx, sy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
             cr.move_to(cx + sx * brk, cy)
             cr.line_to(cx, cy)
