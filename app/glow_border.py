@@ -587,26 +587,37 @@ class GlowBorderWindow(Gtk.Window):
             cr.rectangle(0, 0, w, h)
             cr.fill()
 
-        # Beat/Bass-reactive moody focus lights & edge flash across full screen
-        if self.bass_flash > 0.02:
+        # Soft Blunt Diffused Focus Lights & Beat Edge Glow (RadialGradient — zero sharp edges)
+        if self.bass_flash > 0.02 or self.audio_level > 0.02:
             fr, fg, fb = colorsys.hsv_to_rgb(self.hue, sat, 0.95)
             flash_a = self.bass_flash * 0.18 * self.cfg["flash_gain"]
             if flash_a > 0.005:
-                cr.set_line_width(12.0 + self.bass_flash * 18.0)
-                cr.set_source_rgba(fr, fg, fb, flash_a)
-                cr.rectangle(0, 0, w, h)
-                cr.stroke()
+                # Soft feathered inner-border glow instead of a hard rectangle
+                gw = min(w, h) * (0.08 + self.bass_flash * 0.06)
+                for x0, y0, x1, y1, rx, ry, rw, rh in (
+                    (0, 0, gw, 0, 0, 0, gw, h),
+                    (w, 0, w - gw, 0, w - gw, 0, gw, h),
+                    (0, 0, 0, gw, 0, 0, w, gw),
+                    (0, h, 0, h - gw, 0, h - gw, w, gw),
+                ):
+                    gpat = cairo.LinearGradient(x0, y0, x1, y1)
+                    gpat.add_color_stop_rgba(0.0, fr, fg, fb, flash_a)
+                    gpat.add_color_stop_rgba(1.0, fr, fg, fb, 0.0)
+                    cr.set_source(gpat)
+                    cr.rectangle(rx, ry, rw, rh)
+                    cr.fill()
 
-            spot_a = (0.04 + self.bass_flash * 0.16) * self.cfg["spot_gain"]
+            spot_a = (0.06 + self.bass_flash * 0.20 + self.audio_level * 0.10) * self.cfg["spot_gain"]
             if spot_a > 0.005:
-                beam_len = max(w, h) * (0.45 + self.bass_flash * 0.35)
-                for cx, cy, a0 in ((0, 0, 0.45), (w, 0, math.pi - 0.45), (0, h, -0.45), (w, h, -math.pi + 0.45)):
-                    sr, sg, sb = colorsys.hsv_to_rgb((self.hue + cx * 0.00015 + cy * 0.00015) % 1.0, sat, 0.95)
-                    cr.set_source_rgba(sr, sg, sb, spot_a)
-                    cr.move_to(cx, cy)
-                    cr.line_to(cx + math.cos(a0 - 0.18) * beam_len, cy + math.sin(a0 - 0.18) * beam_len)
-                    cr.line_to(cx + math.cos(a0 + 0.18) * beam_len, cy + math.sin(a0 + 0.18) * beam_len)
-                    cr.close_path()
+                rad = max(w, h) * (0.34 + self.bass_flash * 0.18)
+                for idx, (cx, cy) in enumerate(((0, 0), (w, 0), (0, h), (w, h))):
+                    sr, sg, sb = colorsys.hsv_to_rgb((self.hue + idx * 0.12) % 1.0, sat, 0.98)
+                    rpat = cairo.RadialGradient(cx, cy, 4.0, cx, cy, rad)
+                    rpat.add_color_stop_rgba(0.0, sr, sg, sb, spot_a)
+                    rpat.add_color_stop_rgba(0.45, sr, sg, sb, spot_a * 0.35)
+                    rpat.add_color_stop_rgba(1.0, sr, sg, sb, 0.0)
+                    cr.set_source(rpat)
+                    cr.rectangle(max(0, cx - rad), max(0, cy - rad), rad * 2, rad * 2)
                     cr.fill()
 
         # Evergreen Futuristic Corner Brackets & Side Spectrum Ticks
@@ -655,12 +666,23 @@ class GlowBorderWindow(Gtk.Window):
                     cr.line_to(pj[0], pj[1])
                     cr.stroke()
 
-        # 3D Dark-Moody Sparkles (zero round bubbles)
-        for x, y, z, _vx, _vy, _vz, sz, p_hue, life, max_life in self.particles:
+        # 3D Physics Light Blooms (soft diffused glows) + Moody Sparkles
+        for idx, (x, y, z, _vx, _vy, _vz, sz, p_hue, life, max_life) in enumerate(self.particles):
             frac = life / max_life
             twinkle = 0.55 + 0.45 * math.sin(self.phase * 3.1 + x * 0.04 + y * 0.03)
             alpha = min(1.0, frac * 1.1) * twinkle * (0.55 + 0.40 * min(1.2, z))
             pr, pg, pb = colorsys.hsv_to_rgb(p_hue, sat, 0.95)
+
+            # Soft diffused physics light bloom on every 3rd particle (no hard circle edge)
+            if idx % 3 == 0:
+                bloom_r = max(12.0, sz * z * 10.0)
+                bpat = cairo.RadialGradient(x, y, 0.5, x, y, bloom_r)
+                bpat.add_color_stop_rgba(0.0, pr, pg, pb, alpha * 0.24)
+                bpat.add_color_stop_rgba(1.0, pr, pg, pb, 0.0)
+                cr.set_source(bpat)
+                cr.rectangle(x - bloom_r, y - bloom_r, bloom_r * 2, bloom_r * 2)
+                cr.fill()
+
             self._draw_sparkle(
                 cr, x, y, sz * z * 2.4,
                 min(1.0, pr + 0.30), min(1.0, pg + 0.30), min(1.0, pb + 0.30), alpha * 0.92,
