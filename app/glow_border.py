@@ -40,8 +40,11 @@ STYLE_CONFIGS = {
     },
 }
 
-# 16 target frequencies (Hz) for Goertzel 16-band spectrum analyzer @ 16kHz sample rate
-BAND_FREQS = [60, 100, 150, 220, 320, 460, 650, 920, 1300, 1800, 2500, 3400, 4500, 5600, 6800, 7600]
+# 24 target frequencies (Hz) for Goertzel 24-band high-detail spectrum analyzer @ 16kHz
+BAND_FREQS = [
+    50, 75, 100, 135, 180, 240, 320, 420, 560, 740, 960, 1250,
+    1600, 2050, 2600, 3250, 4000, 4800, 5600, 6300, 6900, 7300, 7600, 7850,
+]
 
 
 class GlowBorderWindow(Gtk.Window):
@@ -55,8 +58,10 @@ class GlowBorderWindow(Gtk.Window):
         self.bass_level = 0.0
         self.avg_level = 0.0
         self.bass_flash = 0.0
-        self.bands = [0.0] * 16
-        self.peaks = [0.0] * 16
+        self.bands = [0.0] * 24
+        self.peaks = [0.0] * 24
+        self.mid_level = 0.0
+        self.high_level = 0.0
         self.particles = []   # border-only stardust: [x, y, vx, vy, size, hue, life, max_life]
 
         self.edge_colors = [[0.06, 0.10, 0.14] for _ in range(4)]
@@ -130,7 +135,9 @@ class GlowBorderWindow(Gtk.Window):
                 self.bands[idx] = self.bands[idx] * 0.78 + val * 0.22
             if self.bands[idx] > self.peaks[idx]:
                 self.peaks[idx] = self.bands[idx]
-        self.bass_level = sum(self.bands[:4]) * 0.25
+        self.bass_level = sum(self.bands[:6]) / 6.0
+        self.mid_level = sum(self.bands[6:16]) / 10.0
+        self.high_level = sum(self.bands[16:]) / 8.0
 
     def _audio_loop(self):
         if shutil.which("parec"):
@@ -218,7 +225,7 @@ class GlowBorderWindow(Gtk.Window):
             self._sample_video_borders()
 
         self.bass_flash *= 0.78
-        for i in range(16):
+        for i in range(24):
             self.peaks[i] = max(0.0, self.peaks[i] - 0.014)
 
         if self.audio_level > 0.012:
@@ -351,44 +358,43 @@ class GlowBorderWindow(Gtk.Window):
                 cr.rectangle(max(0, cx - rad), max(0, cy - rad), rad * 2, rad * 2)
                 cr.fill()
 
-        # 3) Korean Pro Broadcast 4-Border 3D Sound Bars + Peak-Hold Caps
+        # 3) Korean Pro Broadcast 24-Band 3D Sound Bars + Peak-Hold Caps on all 4 borders
         if self.audio_level > 0.01:
-            n_bars = 16
-            bar_thick = 4.5
-            max_len_lr = 44.0
-            max_len_tb = 28.0
+            n_bars = 24
+            bar_thick = 3.5
+            max_len_lr = 46.0
+            max_len_tb = 30.0
             for i in range(n_bars):
-                bval = min(1.0, self.bands[i] + self.audio_level * 0.22)
-                pval = min(1.0, self.peaks[i] + self.audio_level * 0.22)
+                bval = min(1.0, self.bands[i] + self.audio_level * 0.20)
+                pval = min(1.0, self.peaks[i] + self.audio_level * 0.20)
                 blen = 4.0 + bval * max_len_lr
                 plen = 4.0 + pval * max_len_lr
-                ty = h * (0.14 + (i / n_bars) * 0.72)
-                br, bg, bb = colorsys.hsv_to_rgb((self.hue + i * 0.022) % 1.0, sat, 1.0)
-                a = 0.42 + bval * 0.50
+                ty = h * (0.12 + (i / n_bars) * 0.76)
+                br, bg, bb = colorsys.hsv_to_rgb((self.hue + i * 0.016) % 1.0, sat, 1.0)
+                a = 0.44 + bval * 0.50
                 self._draw_3d_bar(cr, 8.0, ty, blen, bar_thick, br, bg, bb, a)
                 self._draw_3d_bar(cr, w - 8.0 - blen, ty, blen, bar_thick, br, bg, bb, a)
-                # Studio peak-hold cap
-                cr.set_source_rgba(1.0, 0.96, 0.98, 0.75)
+                cr.set_source_rgba(1.0, 0.96, 0.98, 0.78)
                 cr.rectangle(8.0 + plen + 2.0, ty, 2.0, bar_thick)
                 cr.rectangle(w - 8.0 - plen - 4.0, ty, 2.0, bar_thick)
                 cr.fill()
 
             for i in range(n_bars):
-                bval = min(1.0, self.bands[(n_bars - 1) - i] + self.audio_level * 0.22)
-                pval = min(1.0, self.peaks[(n_bars - 1) - i] + self.audio_level * 0.22)
+                bval = min(1.0, self.bands[(n_bars - 1) - i] + self.audio_level * 0.20)
+                pval = min(1.0, self.peaks[(n_bars - 1) - i] + self.audio_level * 0.20)
                 blen = 4.0 + bval * max_len_tb
                 plen = 4.0 + pval * max_len_tb
-                tx = w * (0.14 + (i / n_bars) * 0.72)
-                br, bg, bb = colorsys.hsv_to_rgb((self.hue + 0.14 + i * 0.022) % 1.0, sat, 1.0)
-                a = 0.36 + bval * 0.46
+                tx = w * (0.12 + (i / n_bars) * 0.76)
+                br, bg, bb = colorsys.hsv_to_rgb((self.hue + 0.14 + i * 0.016) % 1.0, sat, 1.0)
+                a = 0.38 + bval * 0.46
                 self._draw_3d_bar(cr, tx, 8.0, bar_thick, blen, br, bg, bb, a)
                 self._draw_3d_bar(cr, tx, h - 8.0 - blen, bar_thick, blen, br, bg, bb, a)
-                cr.set_source_rgba(1.0, 0.96, 0.98, 0.70)
+                cr.set_source_rgba(1.0, 0.96, 0.98, 0.72)
                 cr.rectangle(tx, 8.0 + plen + 2.0, bar_thick, 2.0)
                 cr.rectangle(tx, h - 8.0 - plen - 4.0, bar_thick, 2.0)
                 cr.fill()
 
-        # 4) Korean Broadcast Precision Outer Frame + Beat-Synced Crop Marks
+        # 4) Korean Broadcast Precision Outer Frame + Beat-Synced Crop Marks + Studio Badges
         hud_a = 0.28 + min(0.50, self.audio_level * 0.45 + self.bass_flash * 0.25)
         cr.set_source_rgba(0.95, 0.96, 1.0, hud_a * 0.45)
         cr.set_line_width(1.0)
@@ -405,6 +411,26 @@ class GlowBorderWindow(Gtk.Window):
             cr.line_to(cx, cy)
             cr.line_to(cx, cy + sy * brk)
         cr.stroke()
+
+        # Top-left minimal "LIVE" broadcast badge + bottom-right 3-band studio meter (BASS / MID / HIGH)
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(10.5)
+        cr.set_source_rgba(1.0, 0.28, 0.42, 0.55 + self.bass_flash * 0.42)
+        cr.rectangle(22.0, 21.0, 6.0, 6.0)
+        cr.fill()
+        cr.set_source_rgba(0.96, 0.97, 1.0, 0.50 + self.audio_level * 0.35)
+        cr.move_to(32.0, 28.0)
+        cr.show_text("LIVE")
+
+        for b_idx, (lbl, val) in enumerate((("B", self.bass_level), ("M", self.mid_level), ("H", self.high_level))):
+            bx = w - 96.0
+            by = h - 48.0 + b_idx * 11.0
+            cr.set_source_rgba(0.90, 0.92, 0.96, 0.45)
+            cr.move_to(bx, by + 7.0)
+            cr.show_text(lbl)
+            cr.set_source_rgba(hr, hg, hb, 0.55 + val * 0.40)
+            cr.rectangle(bx + 14.0, by + 1.0, 6.0 + min(1.0, val) * 48.0, 5.0)
+            cr.fill()
 
         # 5) Subtle Border-Only Sparkles
         for x, y, _vx, _vy, sz, p_hue, life, max_life in self.particles:
