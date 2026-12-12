@@ -20,24 +20,25 @@ import cairo  # noqa: E402
 
 STYLE_CONFIGS = {
     "sleep": {
-        "hue_base": 0.62, "hue_span": 0.14, "flash_gain": 0.0, "spot_gain": 0.18,
-        "ring_gain": 0.15, "max_atoms": 45, "speed": 0.55, "size_mul": 0.85, "fps_ms": 40,
+        "hue_base": 0.68, "hue_span": 0.14, "sat": 0.55, "flash_gain": 0.0, "spot_gain": 0.14,
+        "ring_gain": 0.12, "max_atoms": 45, "speed": 0.50, "size_mul": 0.70, "fps_ms": 40,
     },
     "study": {
-        "hue_base": 0.52, "hue_span": 0.18, "flash_gain": 0.04, "spot_gain": 0.30,
-        "ring_gain": 0.25, "max_atoms": 55, "speed": 0.70, "size_mul": 0.90, "fps_ms": 36,
+        "hue_base": 0.56, "hue_span": 0.16, "sat": 0.58, "flash_gain": 0.03, "spot_gain": 0.22,
+        "ring_gain": 0.18, "max_atoms": 55, "speed": 0.65, "size_mul": 0.75, "fps_ms": 36,
     },
     "chill": {
-        "hue_base": 0.75, "hue_span": 0.45, "flash_gain": 0.28, "spot_gain": 0.65,
-        "ring_gain": 0.75, "max_atoms": 95, "speed": 0.95, "size_mul": 1.15, "fps_ms": 33,
+        "hue_base": 0.78, "hue_span": 0.28, "sat": 0.68, "flash_gain": 0.18, "spot_gain": 0.45,
+        "ring_gain": 0.55, "max_atoms": 85, "speed": 0.85, "size_mul": 0.85, "fps_ms": 33,
     },
     "party": {
-        "hue_base": 0.0, "hue_span": 1.0, "flash_gain": 0.90, "spot_gain": 1.00,
-        "ring_gain": 1.00, "max_atoms": 115, "speed": 1.35, "size_mul": 1.25, "fps_ms": 30,
+        "hue_base": 0.0, "hue_span": 1.0, "sat": 0.88, "flash_gain": 0.75, "spot_gain": 0.90,
+        "ring_gain": 0.95, "max_atoms": 105, "speed": 1.25, "size_mul": 0.95, "fps_ms": 30,
     },
     "all": {
-        "hue_base": 0.55, "hue_span": 0.85, "flash_gain": 0.65, "spot_gain": 0.85,
-        "ring_gain": 0.90, "max_atoms": 100, "speed": 1.10, "size_mul": 1.15, "fps_ms": 33,
+        # Moody lo-fi palette: warm amber/magenta/violet/indigo sparkles
+        "hue_base": 0.76, "hue_span": 0.34, "sat": 0.65, "flash_gain": 0.30, "spot_gain": 0.48,
+        "ring_gain": 0.55, "max_atoms": 85, "speed": 0.85, "size_mul": 0.80, "fps_ms": 33,
     },
 }
 
@@ -254,10 +255,10 @@ class GlowBorderWindow(Gtk.Window):
                 x, y, vx, vy = pos * w, h - 4.0, tang, -spd
             else:
                 x, y, vx, vy = 4.0, pos * h, spd, tang
-            z = random.uniform(0.55, 1.65)
-            vz = random.uniform(-0.015, 0.015)
-            sz = random.uniform(3.4, 7.2) * self.cfg["size_mul"] * (1.25 if beat else 0.95)
-            life = random.uniform(38.0, 72.0)
+            z = random.uniform(0.50, 1.35)
+            vz = random.uniform(-0.012, 0.012)
+            sz = random.uniform(1.1, 2.4) * self.cfg["size_mul"] * (1.18 if beat else 0.92)
+            life = random.uniform(42.0, 78.0)
             self.particles.append([x, y, z, vx, vy, vz, sz, self._pick_hue(), life, life])
 
     def _step_physics(self):
@@ -390,31 +391,42 @@ class GlowBorderWindow(Gtk.Window):
                     cr.line_to(pj[0], pj[1])
                     cr.stroke()
 
-        # 3D shaded futuristic atoms
+        # 3D micro-atoms + moody lo-fi 4-point sparkles
+        sat = self.cfg.get("sat", 0.65)
         for x, y, z, _vx, _vy, _vz, sz, p_hue, life, max_life in self.particles:
             frac = life / max_life
             rsz = sz * z
-            alpha = min(1.0, frac * 1.15) * (0.55 + 0.45 * min(1.3, z))
-            pr, pg, pb = colorsys.hsv_to_rgb(p_hue, 0.92, 1.0)
+            twinkle = 0.55 + 0.45 * math.sin(self.phase * 3.1 + x * 0.04 + y * 0.03)
+            alpha = min(1.0, frac * 1.1) * twinkle * (0.50 + 0.40 * min(1.2, z))
+            pr, pg, pb = colorsys.hsv_to_rgb(p_hue, sat, 0.95)
 
-            cr.set_source_rgba(pr, pg, pb, alpha * 0.22)
-            cr.arc(x, y, rsz * 2.6, 0, math.tau)
+            # Soft moody halo
+            cr.set_source_rgba(pr, pg, pb, alpha * 0.18)
+            cr.arc(x, y, rsz * 2.0, 0, math.tau)
             cr.fill()
 
-            cr.set_source_rgba(pr, pg, pb, alpha * 0.88)
-            cr.arc(x, y, rsz, 0, math.tau)
+            # Crisp 4-point star sparkle
+            arm = rsz * 2.4
+            cr.set_source_rgba(min(1.0, pr + 0.35), min(1.0, pg + 0.35), min(1.0, pb + 0.35), alpha * 0.85)
+            cr.set_line_width(max(0.7, rsz * 0.45))
+            cr.move_to(x - arm, y)
+            cr.line_to(x + arm, y)
+            cr.move_to(x, y - arm)
+            cr.line_to(x, y + arm)
+            cr.stroke()
+
+            # Tiny bright core
+            cr.set_source_rgba(1.0, 0.96, 0.92, alpha * 0.92)
+            cr.arc(x, y, max(0.7, rsz * 0.55), 0, math.tau)
             cr.fill()
 
-            cr.set_source_rgba(min(1.0, pr + 0.55), min(1.0, pg + 0.55), min(1.0, pb + 0.55), alpha * 0.95)
-            cr.arc(x - rsz * 0.28, y - rsz * 0.28, rsz * 0.42, 0, math.tau)
-            cr.fill()
-
-        # Wind-of-dust micro-atoms
+        # Wind-of-dust twinkling micro-sparkles
         for dx, dy, _dvx, _dvy, dsz, d_hue, life, max_life in self.dust:
             frac = life / max_life
-            dr, dg, db = colorsys.hsv_to_rgb(d_hue, 0.8, 1.0)
-            cr.set_source_rgba(dr, dg, db, frac * 0.78)
-            cr.arc(dx, dy, dsz, 0, math.tau)
+            tw = 0.5 + 0.5 * math.sin(self.phase * 4.0 + dx * 0.07)
+            dr, dg, db = colorsys.hsv_to_rgb(d_hue, sat, 0.95)
+            cr.set_source_rgba(dr, dg, db, frac * tw * 0.72)
+            cr.arc(dx, dy, max(0.6, dsz * 0.75), 0, math.tau)
             cr.fill()
 
         # Dissolving Now-Playing banner
