@@ -2,18 +2,22 @@
 """MindBlowing Glow Screen — Clean Professional Border-Only Ambilight, Blunt Beat Glows, Edge Sparkles & Synced Lyrics."""
 
 import argparse
+import collections
 import colorsys
 import json
 import math
+import os
 import random
 import re
 import shutil
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
 import urllib.request
+import wave
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -105,6 +109,10 @@ class GlowBorderWindow(Gtk.Window):
         self.next_lyric = ""
         self.word_progress = 1.0
         self.lyric_alpha = 0.0
+        self._pcm_ring = collections.deque(maxlen=160)  # ~5.1s @ 16kHz mono s16le
+        self._shazam_offset = 0.0
+        self._shazam_ts = 0.0
+        self._shazam_active = False
 
         self.edge_colors = [[0.04, 0.10, 0.12] for _ in range(4)]
         self._mirror_tick = 0
@@ -139,6 +147,7 @@ class GlowBorderWindow(Gtk.Window):
 
         threading.Thread(target=self._audio_loop, daemon=True).start()
         threading.Thread(target=self._mpris_lyrics_loop, daemon=True).start()
+        threading.Thread(target=self._songrec_loop, daemon=True).start()
         GLib.timeout_add(self.cfg["fps_ms"], self._tick)
 
     def _apply_pass_through(self, *_args):
@@ -230,8 +239,10 @@ class GlowBorderWindow(Gtk.Window):
                     break
 
             query = f"{artist} {title}".strip() if artist and artist.lower() not in title.lower() else title
-            if query and query != last_query:
+            is_live_tv = bool(not query or LIVE_CHANNEL_RE.match(query))
+            if query and query != last_query and not is_live_tv:
                 last_query = query
+                self._shazam_active = False
                 self.track_title = query
                 self.synced_lyrics, self.plain_lyrics = fetch_lyrics(query)
                 plain_idx = 0
@@ -242,13 +253,15 @@ class GlowBorderWindow(Gtk.Window):
                     self.word_progress = 1.0
                     self.lyric_alpha = 0.0
 
+            effective_pos = (self._shazam_offset + (time.time() - self._shazam_ts)) if self._shazam_active else pos_sec
+
             if self.synced_lyrics:
                 cur_line = ""
                 nxt_line = ""
                 cur_ts = 0.0
                 nxt_ts = 0.0
                 for idx, (ts, txt) in enumerate(self.synced_lyrics):
-                    if ts <= pos_sec + 0.30:
+                    if ts <= effective_pos + 0.30:
                         cur_line = txt
                         cur_ts = ts
                         if idx + 1 < len(self.synced_lyrics):
@@ -259,7 +272,7 @@ class GlowBorderWindow(Gtk.Window):
                         break
                 if cur_line:
                     dur = max(0.8, nxt_ts - cur_ts)
-                    self.word_progress = max(0.0, min(1.0, (pos_sec + 0.30 - cur_ts) / dur))
+                    self.word_progress = max(0.0, min(1.0, (effective_pos + 0.30 - cur_ts) / dur))
                     if cur_line != self.current_lyric:
                         self.current_lyric = cur_line
                         self.next_lyric = nxt_line
@@ -280,6 +293,67 @@ class GlowBorderWindow(Gtk.Window):
                     return
                 time.sleep(0.08)
 
+    def _songrec_loop(self):
+        """Recognize live TV / untagged audio via SongRec (Shazam) and sync lyrics."""
+        if not shutil.which("flatpak"):
+            return
+        last_recognized = ""
+        while not self._stop:
+            for _ in range(100):
+                if self._stop:
+                    return
+                time.sleep(0.1)
+            # Only run Shazam when audio is playing and MPRIS has no real song title
+            if self.audio_level < 0.02 or len(self._pcm_ring) < 80:
+                continue
+            if self.track_title and not LIVE_CHANNEL_RE.match(self.track_title) and (self.synced_lyrics or self.plain_lyrics):
+                continue
+            tmp_path = ""
+            try:
+                pcm_bytes = b"".join(list(self._pcm_ring))
+                fd, tmp_path = tempfile.mkstemp(prefix="mb_clip_", suffix=".wav", dir="/tmp")
+                os.close(fd)
+                with wave.open(tmp_path, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(16000)
+                    wf.writeframes(pcm_bytes)
+                rec_done = time.time()
+                out = subprocess.check_output(
+                    ["flatpak", "run", "--filesystem=/tmp", "re.fossplant.songrec", "audio-file-to-recognized-song", tmp_path],
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    timeout=12,
+                )
+                data = json.loads(out)
+                track = data.get("track") or {}
+                s_title = (track.get("title") or "").strip()
+                s_artist = (track.get("subtitle") or "").strip()
+                if s_title:
+                    song_q = f"{s_artist} {s_title}".strip()
+                    matches = data.get("matches") or []
+                    offset = float(matches[0].get("offset", 0.0)) if matches else 0.0
+                    self._shazam_offset = offset + 2.5
+                    self._shazam_ts = rec_done
+                    self._shazam_active = True
+                    if song_q != last_recognized:
+                        last_recognized = song_q
+                        synced, plain = fetch_lyrics(song_q)
+                        self.synced_lyrics = synced
+                        self.plain_lyrics = plain
+                        if not synced and not plain:
+                            self.current_lyric = f"♪  {s_artist} — {s_title}" if s_artist else f"♪  {s_title}"
+                            self.next_lyric = ""
+                            self.lyric_alpha = 1.0
+            except Exception:
+                pass
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except Exception:
+                        pass
+
     def _audio_loop(self):
         if shutil.which("parec"):
             cmd = ["parec", "-d", "@DEFAULT_MONITOR@", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=40"]
@@ -294,6 +368,7 @@ class GlowBorderWindow(Gtk.Window):
                 data = proc.stdout.read(1024)
                 if not data:
                     break
+                self._pcm_ring.append(data)
                 count = len(data) // 2
                 if count == 0:
                     continue
