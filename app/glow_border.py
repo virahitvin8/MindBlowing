@@ -18,8 +18,8 @@ import cairo  # noqa: E402
 
 STYLE_CONFIGS = {
     "sleep": {
-        "hue_base": 0.65, "hue_span": 0.14, "sat": 0.48, "flash_gain": 0.0, "spot_gain": 0.16,
-        "max_atoms": 28, "speed": 0.50, "fps_ms": 40,
+        "hue_base": 0.66, "hue_span": 0.12, "sat": 0.34, "dim_alpha": 0.42, "elem_alpha": 0.45,
+        "flash_gain": 0.0, "spot_gain": 0.10, "max_atoms": 20, "speed": 0.40, "fps_ms": 40,
     },
     "study": {
         "hue_base": 0.54, "hue_span": 0.16, "sat": 0.52, "flash_gain": 0.05, "spot_gain": 0.24,
@@ -319,16 +319,24 @@ class GlowBorderWindow(Gtk.Window):
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
 
-        if not (self.particles or self.bass_flash > 0.02 or self.audio_level > 0.01):
+        dim_alpha = self.cfg.get("dim_alpha", 0.0)
+        if not (self.particles or self.bass_flash > 0.02 or self.audio_level > 0.01 or dim_alpha > 0.01):
             return
 
         alloc = self.get_allocation()
         w, h = max(1, alloc.width), max(1, alloc.height)
         sat = self.cfg.get("sat", 0.64)
+        ea = self.cfg.get("elem_alpha", 1.0)
         cr.set_operator(cairo.OPERATOR_OVER)
 
+        # Moody dull night-screen dim overlay (for sleepy/dull mode)
+        if dim_alpha > 0.01:
+            cr.set_source_rgba(0.02, 0.025, 0.045, dim_alpha)
+            cr.rectangle(0, 0, w, h)
+            cr.fill()
+
         # 1) Live Ambilight Border Mirror (synced to video colors & beat intensity)
-        mirror_a = min(0.70, 0.34 + self.audio_level * 0.26 + self.bass_flash * 0.14)
+        mirror_a = min(0.70, 0.34 + self.audio_level * 0.26 + self.bass_flash * 0.14) * ea
         bw = w * 0.28
         bh = h * 0.20
         for (x0, y0, x1, y1, rx, ry, rw, rh, ec, mult) in (
@@ -371,10 +379,10 @@ class GlowBorderWindow(Gtk.Window):
                 plen = 4.0 + pval * max_len_lr
                 ty = h * (0.12 + (i / n_bars) * 0.76)
                 br, bg, bb = colorsys.hsv_to_rgb((self.hue + i * 0.016) % 1.0, sat, 1.0)
-                a = 0.44 + bval * 0.50
+                a = (0.44 + bval * 0.50) * ea
                 self._draw_3d_bar(cr, 8.0, ty, blen, bar_thick, br, bg, bb, a)
                 self._draw_3d_bar(cr, w - 8.0 - blen, ty, blen, bar_thick, br, bg, bb, a)
-                cr.set_source_rgba(1.0, 0.96, 0.98, 0.78)
+                cr.set_source_rgba(1.0, 0.96, 0.98, 0.78 * ea)
                 cr.rectangle(8.0 + plen + 2.0, ty, 2.0, bar_thick)
                 cr.rectangle(w - 8.0 - plen - 4.0, ty, 2.0, bar_thick)
                 cr.fill()
@@ -386,16 +394,16 @@ class GlowBorderWindow(Gtk.Window):
                 plen = 4.0 + pval * max_len_tb
                 tx = w * (0.12 + (i / n_bars) * 0.76)
                 br, bg, bb = colorsys.hsv_to_rgb((self.hue + 0.14 + i * 0.016) % 1.0, sat, 1.0)
-                a = 0.38 + bval * 0.46
+                a = (0.38 + bval * 0.46) * ea
                 self._draw_3d_bar(cr, tx, 8.0, bar_thick, blen, br, bg, bb, a)
                 self._draw_3d_bar(cr, tx, h - 8.0 - blen, bar_thick, blen, br, bg, bb, a)
-                cr.set_source_rgba(1.0, 0.96, 0.98, 0.72)
+                cr.set_source_rgba(1.0, 0.96, 0.98, 0.72 * ea)
                 cr.rectangle(tx, 8.0 + plen + 2.0, bar_thick, 2.0)
                 cr.rectangle(tx, h - 8.0 - plen - 4.0, bar_thick, 2.0)
                 cr.fill()
 
         # 4) Korean Broadcast Precision Outer Frame + Beat-Synced Crop Marks + Studio Badges
-        hud_a = 0.28 + min(0.50, self.audio_level * 0.45 + self.bass_flash * 0.25)
+        hud_a = (0.28 + min(0.50, self.audio_level * 0.45 + self.bass_flash * 0.25)) * ea
         cr.set_source_rgba(0.95, 0.96, 1.0, hud_a * 0.45)
         cr.set_line_width(1.0)
         cr.rectangle(10.0, 10.0, w - 20.0, h - 20.0)
