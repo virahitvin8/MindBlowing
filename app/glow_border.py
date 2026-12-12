@@ -108,6 +108,10 @@ class GlowBorderWindow(Gtk.Window):
         self.word_progress = 1.0  # 0.0 -> 1.0 across words in current_lyric
         self.lyric_alpha = 0.0
 
+        # Smoothed live Ambilight mirror colors for [left, right, top, bottom] borders
+        self.edge_colors = [[0.05, 0.12, 0.14] for _ in range(4)]
+        self._mirror_tick = 0
+
         self._stop = False
         self._needs_clear = False
         self._raise_counter = 0
@@ -321,6 +325,11 @@ class GlowBorderWindow(Gtk.Window):
             if win is not None:
                 win.raise_()
 
+        self._mirror_tick += 1
+        if self._mirror_tick >= 3:
+            self._mirror_tick = 0
+            self._sample_video_borders()
+
         self.bass_flash *= 0.78
         if not self.synced_lyrics and not self.plain_lyrics and self.lyric_alpha > 0.0:
             self.lyric_alpha = max(0.0, self.lyric_alpha - 0.006)
@@ -462,6 +471,48 @@ class GlowBorderWindow(Gtk.Window):
                 alive_d.append(d)
         self.dust = alive_d
 
+    def _sample_video_borders(self):
+        """Sample live colors from the inner video area to mirror onto screen borders."""
+        try:
+            root = Gdk.get_default_root_window()
+            if root is None:
+                return
+            alloc = self.get_allocation()
+            w, h = max(320, alloc.width), max(240, alloc.height)
+            # Sample inside the central video region (avoids outer black bars)
+            regions = [
+                (int(w * 0.24), int(h * 0.35), 24, 48),   # left of video
+                (int(w * 0.74), int(h * 0.35), 24, 48),   # right of video
+                (int(w * 0.45), int(h * 0.12), 48, 24),   # top of video
+                (int(w * 0.45), int(h * 0.84), 48, 24),   # bottom of video
+            ]
+            for idx, (rx, ry, rw, rh) in enumerate(regions):
+                pb = Gdk.pixbuf_get_from_window(root, rx, ry, rw, rh)
+                if pb is None:
+                    continue
+                pixels = pb.get_pixels()
+                nc = pb.get_n_channels()
+                rs = pb.get_rowstride()
+                r_sum = g_sum = b_sum = cnt = 0
+                for py in range(0, rh, 4):
+                    row_off = py * rs
+                    for px in range(0, rw, 4):
+                        off = row_off + px * nc
+                        r_sum += pixels[off]
+                        g_sum += pixels[off + 1]
+                        b_sum += pixels[off + 2]
+                        cnt += 1
+                if cnt > 0:
+                    tr = (r_sum / cnt) / 255.0
+                    tg = (g_sum / cnt) / 255.0
+                    tb = (b_sum / cnt) / 255.0
+                    cur = self.edge_colors[idx]
+                    cur[0] = cur[0] * 0.68 + tr * 0.32
+                    cur[1] = cur[1] * 0.68 + tg * 0.32
+                    cur[2] = cur[2] * 0.68 + tb * 0.32
+        except Exception:
+            pass
+
     def _draw_sparkle(self, cr: cairo.Context, x: float, y: float, arm: float, r: float, g: float, b: float, alpha: float):
         cr.set_source_rgba(r, g, b, alpha)
         cr.set_line_width(max(0.7, arm * 0.22))
@@ -491,6 +542,43 @@ class GlowBorderWindow(Gtk.Window):
         w, h = max(1, alloc.width), max(1, alloc.height)
         sat = self.cfg.get("sat", 0.68)
         cr.set_operator(cairo.OPERATOR_OVER)
+
+        # Live Video Border Mirror (Ambilight gradient filling outer borders around center video)
+        mirror_a = min(0.68, 0.34 + self.audio_level * 0.25 + self.bass_flash * 0.14)
+        bw = w * 0.24
+        bh = h * 0.16
+        # Left border mirror
+        lr, lg, lb = self.edge_colors[0]
+        pat_l = cairo.LinearGradient(0, 0, bw, 0)
+        pat_l.add_color_stop_rgba(0.0, lr, lg, lb, mirror_a)
+        pat_l.add_color_stop_rgba(1.0, lr, lg, lb, 0.0)
+        cr.set_source(pat_l)
+        cr.rectangle(0, 0, bw, h)
+        cr.fill()
+        # Right border mirror
+        rr, rg, rb = self.edge_colors[1]
+        pat_r = cairo.LinearGradient(w, 0, w - bw, 0)
+        pat_r.add_color_stop_rgba(0.0, rr, rg, rb, mirror_a)
+        pat_r.add_color_stop_rgba(1.0, rr, rg, rb, 0.0)
+        cr.set_source(pat_r)
+        cr.rectangle(w - bw, 0, bw, h)
+        cr.fill()
+        # Top border mirror
+        tr_c, tg_c, tb_c = self.edge_colors[2]
+        pat_t = cairo.LinearGradient(0, 0, 0, bh)
+        pat_t.add_color_stop_rgba(0.0, tr_c, tg_c, tb_c, mirror_a * 0.75)
+        pat_t.add_color_stop_rgba(1.0, tr_c, tg_c, tb_c, 0.0)
+        cr.set_source(pat_t)
+        cr.rectangle(0, 0, w, bh)
+        cr.fill()
+        # Bottom border mirror
+        br, bg, bb = self.edge_colors[3]
+        pat_b = cairo.LinearGradient(0, h, 0, h - bh)
+        pat_b.add_color_stop_rgba(0.0, br, bg, bb, mirror_a * 0.75)
+        pat_b.add_color_stop_rgba(1.0, br, bg, bb, 0.0)
+        cr.set_source(pat_b)
+        cr.rectangle(0, h - bh, w, bh)
+        cr.fill()
 
         # Dark moody beat-reactive full-screen depth wash
         dark_a = self.cfg.get("dark_alpha", 0.34) * (0.45 + 0.55 * min(1.0, self.audio_level + self.bass_flash * 0.6))
