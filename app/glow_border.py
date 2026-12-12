@@ -39,9 +39,9 @@ STYLE_CONFIGS = {
         "max_atoms": 60, "speed": 0.95, "fps_ms": 30,
     },
     "all": {
-        # Clean Professional Evergreen: emerald-cyan + deep slate-violet
-        "hue_base": 0.46, "hue_span": 0.28, "sat": 0.60, "flash_gain": 0.24, "spot_gain": 0.40,
-        "max_atoms": 48, "speed": 0.75, "fps_ms": 33,
+        # Luxury + Gen-Z: champagne gold, electric rose, cyan & emerald
+        "hue_base": 0.84, "hue_span": 0.44, "sat": 0.72, "flash_gain": 0.30, "spot_gain": 0.48,
+        "max_atoms": 56, "speed": 0.80, "fps_ms": 33,
     },
 }
 
@@ -339,9 +339,12 @@ class GlowBorderWindow(Gtk.Window):
                         cnt += 1
                 if cnt > 0:
                     cur = self.edge_colors[idx]
-                    cur[0] = cur[0] * 0.68 + ((r_sum / cnt) / 255.0) * 0.32
-                    cur[1] = cur[1] * 0.68 + ((g_sum / cnt) / 255.0) * 0.32
-                    cur[2] = cur[2] * 0.68 + ((b_sum / cnt) / 255.0) * 0.32
+                    r_v = min(1.0, ((r_sum / cnt) / 255.0) * 1.28)
+                    g_v = min(1.0, ((g_sum / cnt) / 255.0) * 1.28)
+                    b_v = min(1.0, ((b_sum / cnt) / 255.0) * 1.28)
+                    cur[0] = cur[0] * 0.65 + r_v * 0.35
+                    cur[1] = cur[1] * 0.65 + g_v * 0.35
+                    cur[2] = cur[2] * 0.65 + b_v * 0.35
         except Exception:
             pass
 
@@ -527,27 +530,39 @@ class GlowBorderWindow(Gtk.Window):
                     cr.rectangle(max(0, cx - rad), max(0, cy - rad), rad * 2, rad * 2)
                     cr.fill()
 
-        # 3) Clean Professional Corner Brackets & Side Equalizer Ticks
+        # 3) Luxury Double-Line Frame + Diamond Corner Accents + Gen-Z Side Equalizer
         hr, hg, hb = colorsys.hsv_to_rgb(self.hue, sat * 0.85, 1.0)
-        hud_a = 0.24 + min(0.50, self.audio_level * 0.55 + self.bass_flash * 0.22)
-        brk = 30.0 + self.bass_flash * 10.0
-        pad = 14.0
+        gr, gg, gb = (0.96, 0.82, 0.48)  # Champagne gold accent
+        hud_a = 0.28 + min(0.55, self.audio_level * 0.55 + self.bass_flash * 0.25)
+        brk = 34.0 + self.bass_flash * 12.0
+        pad = 12.0
         cr.set_source_rgba(hr, hg, hb, hud_a)
-        cr.set_line_width(1.6)
+        cr.set_line_width(1.8)
         for cx, cy, sx, sy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
             cr.move_to(cx + sx * brk, cy)
             cr.line_to(cx, cy)
             cr.line_to(cx, cy + sy * brk)
         cr.stroke()
 
+        # Inner champagne-gold luxury hairline + corner diamond glints
+        pad2 = 18.0
+        brk2 = 18.0 + self.bass_flash * 6.0
+        cr.set_source_rgba(gr, gg, gb, hud_a * 0.72)
+        cr.set_line_width(1.0)
+        for cx, cy, sx, sy in ((pad2, pad2, 1, 1), (w - pad2, pad2, -1, 1), (pad2, h - pad2, 1, -1), (w - pad2, h - pad2, -1, -1)):
+            cr.move_to(cx + sx * brk2, cy)
+            cr.line_to(cx, cy)
+            cr.line_to(cx, cy + sy * brk2)
+        cr.stroke()
+
         if self.audio_level > 0.015:
-            cr.set_line_width(1.4)
-            for idx in range(12):
-                ty = h * (0.22 + idx * 0.052)
-                wave = 0.35 + 0.65 * abs(math.sin(self.phase * 1.6 + idx * 0.50))
-                tick_len = 5.0 + self.audio_level * 22.0 * wave
-                tr, tg, tb = colorsys.hsv_to_rgb((self.hue + idx * 0.02) % 1.0, sat, 1.0)
-                cr.set_source_rgba(tr, tg, tb, 0.28 + self.audio_level * 0.45)
+            cr.set_line_width(1.8)
+            for idx in range(14):
+                ty = h * (0.18 + idx * 0.048)
+                wave = 0.30 + 0.70 * abs(math.sin(self.phase * 1.8 + idx * 0.52))
+                tick_len = 6.0 + self.audio_level * 28.0 * wave
+                tr, tg, tb = colorsys.hsv_to_rgb((self.hue + idx * 0.03) % 1.0, sat, 1.0)
+                cr.set_source_rgba(tr, tg, tb, 0.34 + self.audio_level * 0.50)
                 cr.move_to(6.0, ty)
                 cr.line_to(6.0 + tick_len, ty)
                 cr.move_to(w - 6.0, ty)
@@ -561,15 +576,27 @@ class GlowBorderWindow(Gtk.Window):
             pr, pg, pb = colorsys.hsv_to_rgb(p_hue, sat, 0.95)
             self._draw_sparkle(cr, x, y, sz * 2.2, min(1.0, pr + 0.3), min(1.0, pg + 0.3), min(1.0, pb + 0.3), frac * twinkle * 0.85)
 
-        # 5) Clean Professional Synced Lyrics (Bottom-Center)
+        # 5) Luxury Gen-Z Glassmorphic Synced Lyrics HUD (Bottom-Center)
         if self.lyric_alpha > 0.02 and self.current_lyric:
             la = min(1.0, self.lyric_alpha)
-            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.75, 1.0)
+            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.78, 1.0)
             cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
             cr.set_font_size(23.0)
             ext = cr.text_extents(self.current_lyric)
             tx = (w - ext.width) * 0.5
             ty = h - 78.0
+
+            box_w = max(ext.width + 56.0, 260.0)
+            box_h = 62.0 if self.next_lyric else 40.0
+            bx = (w - box_w) * 0.5
+            by = ty - 28.0
+            cr.set_source_rgba(0.03, 0.04, 0.08, la * 0.62)
+            cr.rectangle(bx, by, box_w, box_h)
+            cr.fill()
+            cr.set_source_rgba(0.96, 0.82, 0.48, la * 0.45)
+            cr.set_line_width(1.0)
+            cr.rectangle(bx, by, box_w, box_h)
+            cr.stroke()
 
             words = self.current_lyric.split(" ")
             active_count = max(1, int(math.ceil(len(words) * self.word_progress)))
