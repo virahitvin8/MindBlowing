@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MindBlowing Glow Screen — Clean Professional Border-Only Ambilight, Blunt Beat Glows, Edge Sparkles & Synced Lyrics."""
+"""MindBlowing Glow Screen — 3D 4-Side Sound Bars, Ambilight Mirror, 3D Glow Stylus Lyrics & Atom-Wave Dispersion."""
 
 import argparse
 import collections
@@ -27,30 +27,32 @@ import cairo  # noqa: E402
 
 STYLE_CONFIGS = {
     "sleep": {
-        "hue_base": 0.65, "hue_span": 0.12, "sat": 0.48, "flash_gain": 0.0, "spot_gain": 0.14,
-        "max_atoms": 28, "speed": 0.45, "fps_ms": 40,
+        "hue_base": 0.65, "hue_span": 0.14, "sat": 0.50, "flash_gain": 0.0, "spot_gain": 0.16,
+        "max_atoms": 36, "speed": 0.50, "fps_ms": 40,
     },
     "study": {
-        "hue_base": 0.54, "hue_span": 0.14, "sat": 0.52, "flash_gain": 0.04, "spot_gain": 0.22,
-        "max_atoms": 34, "speed": 0.55, "fps_ms": 36,
+        "hue_base": 0.54, "hue_span": 0.16, "sat": 0.54, "flash_gain": 0.05, "spot_gain": 0.24,
+        "max_atoms": 42, "speed": 0.60, "fps_ms": 36,
     },
     "chill": {
-        "hue_base": 0.74, "hue_span": 0.24, "sat": 0.60, "flash_gain": 0.16, "spot_gain": 0.36,
-        "max_atoms": 46, "speed": 0.70, "fps_ms": 33,
+        "hue_base": 0.74, "hue_span": 0.26, "sat": 0.64, "flash_gain": 0.18, "spot_gain": 0.40,
+        "max_atoms": 56, "speed": 0.78, "fps_ms": 33,
     },
     "party": {
-        "hue_base": 0.0, "hue_span": 1.0, "sat": 0.78, "flash_gain": 0.55, "spot_gain": 0.65,
-        "max_atoms": 60, "speed": 0.95, "fps_ms": 30,
+        "hue_base": 0.0, "hue_span": 1.0, "sat": 0.82, "flash_gain": 0.60, "spot_gain": 0.72,
+        "max_atoms": 72, "speed": 1.05, "fps_ms": 30,
     },
     "all": {
-        # Luxury + Gen-Z: champagne gold, electric rose, cyan & emerald
-        "hue_base": 0.84, "hue_span": 0.44, "sat": 0.72, "flash_gain": 0.30, "spot_gain": 0.48,
-        "max_atoms": 56, "speed": 0.80, "fps_ms": 33,
+        "hue_base": 0.84, "hue_span": 0.44, "sat": 0.72, "flash_gain": 0.34, "spot_gain": 0.50,
+        "max_atoms": 64, "speed": 0.85, "fps_ms": 33,
     },
 }
 
 LRC_LINE_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)")
 LIVE_CHANNEL_RE = re.compile(r"^(music\s*box\s*(hits|dance|classic|sexy|brazil|polska).*|live\s*tv|iptv.*)$", re.I)
+
+# 16 target frequencies (Hz) for Goertzel 16-band spectrum analyzer @ 16kHz sample rate
+BAND_FREQS = [60, 100, 150, 220, 320, 460, 650, 920, 1300, 1800, 2500, 3400, 4500, 5600, 6800, 7600]
 
 
 def parse_lrc(lrc_text: str):
@@ -100,7 +102,8 @@ class GlowBorderWindow(Gtk.Window):
         self.audio_level = 0.0
         self.avg_level = 0.0
         self.bass_flash = 0.0
-        self.particles = []   # border-only sparkles: [x, y, vx, vy, size, hue, life, max_life]
+        self.bands = [0.0] * 16
+        self.particles = []   # atom-wave dispersion particles: [x, y, vx, vy, size, hue, life, max_life]
 
         self.track_title = ""
         self.synced_lyrics = []
@@ -109,9 +112,11 @@ class GlowBorderWindow(Gtk.Window):
         self.next_lyric = ""
         self.word_progress = 1.0
         self.lyric_alpha = 0.0
-        self._pcm_ring = collections.deque(maxlen=160)  # ~5.1s @ 16kHz mono s16le
-        self._shazam_offset = 0.0
-        self._shazam_ts = 0.0
+        self.lyric_anim = 0.0  # 1.0 -> 0.0 slide/scale transition on new line
+
+        self._pcm_ring = collections.deque(maxlen=160)  # ~5.12s @ 16kHz mono s16le
+        self._shazam_end_offset = 0.0
+        self._shazam_clip_end_ts = 0.0
         self._shazam_active = False
 
         self.edge_colors = [[0.04, 0.10, 0.12] for _ in range(4)]
@@ -253,7 +258,11 @@ class GlowBorderWindow(Gtk.Window):
                     self.word_progress = 1.0
                     self.lyric_alpha = 0.0
 
-            effective_pos = (self._shazam_offset + (time.time() - self._shazam_ts)) if self._shazam_active else pos_sec
+            effective_pos = (
+                self._shazam_end_offset + (time.time() - self._shazam_clip_end_ts)
+                if self._shazam_active
+                else pos_sec
+            )
 
             if self.synced_lyrics:
                 cur_line = ""
@@ -261,7 +270,7 @@ class GlowBorderWindow(Gtk.Window):
                 cur_ts = 0.0
                 nxt_ts = 0.0
                 for idx, (ts, txt) in enumerate(self.synced_lyrics):
-                    if ts <= effective_pos + 0.30:
+                    if ts <= effective_pos + 0.15:
                         cur_line = txt
                         cur_ts = ts
                         if idx + 1 < len(self.synced_lyrics):
@@ -272,11 +281,13 @@ class GlowBorderWindow(Gtk.Window):
                         break
                 if cur_line:
                     dur = max(0.8, nxt_ts - cur_ts)
-                    self.word_progress = max(0.0, min(1.0, (effective_pos + 0.30 - cur_ts) / dur))
+                    self.word_progress = max(0.0, min(1.0, (effective_pos + 0.15 - cur_ts) / dur))
                     if cur_line != self.current_lyric:
                         self.current_lyric = cur_line
                         self.next_lyric = nxt_line
                         self.lyric_alpha = 1.0
+                        self.lyric_anim = 1.0
+                        self._spawn_lyric_wave()
             elif self.plain_lyrics:
                 now = time.time()
                 elapsed = now - last_plain_step
@@ -287,30 +298,34 @@ class GlowBorderWindow(Gtk.Window):
                     self.next_lyric = self.plain_lyrics[(plain_idx + 1) % len(self.plain_lyrics)]
                     plain_idx += 1
                     self.lyric_alpha = 1.0
+                    self.lyric_anim = 1.0
+                    self._spawn_lyric_wave()
 
-            for _ in range(3):
+            for _ in range(2):
                 if self._stop:
                     return
                 time.sleep(0.08)
 
     def _songrec_loop(self):
-        """Recognize live TV / untagged audio via SongRec (Shazam) and sync lyrics."""
         if not shutil.which("flatpak"):
             return
         last_recognized = ""
         while not self._stop:
-            for _ in range(100):
+            for _ in range(80):
                 if self._stop:
                     return
                 time.sleep(0.1)
-            # Only run Shazam when audio is playing and MPRIS has no real song title
             if self.audio_level < 0.02 or len(self._pcm_ring) < 80:
                 continue
             if self.track_title and not LIVE_CHANNEL_RE.match(self.track_title) and (self.synced_lyrics or self.plain_lyrics):
                 continue
             tmp_path = ""
             try:
-                pcm_bytes = b"".join(list(self._pcm_ring))
+                pcm_chunks = list(self._pcm_ring)
+                clip_end_ts = time.time()
+                pcm_bytes = b"".join(pcm_chunks)
+                clip_dur = len(pcm_bytes) / (16000.0 * 2.0)
+
                 fd, tmp_path = tempfile.mkstemp(prefix="mb_clip_", suffix=".wav", dir="/tmp")
                 os.close(fd)
                 with wave.open(tmp_path, "wb") as wf:
@@ -318,7 +333,7 @@ class GlowBorderWindow(Gtk.Window):
                     wf.setsampwidth(2)
                     wf.setframerate(16000)
                     wf.writeframes(pcm_bytes)
-                rec_done = time.time()
+
                 out = subprocess.check_output(
                     ["flatpak", "run", "--filesystem=/tmp", "re.fossplant.songrec", "audio-file-to-recognized-song", tmp_path],
                     stderr=subprocess.DEVNULL,
@@ -333,8 +348,9 @@ class GlowBorderWindow(Gtk.Window):
                     song_q = f"{s_artist} {s_title}".strip()
                     matches = data.get("matches") or []
                     offset = float(matches[0].get("offset", 0.0)) if matches else 0.0
-                    self._shazam_offset = offset + 2.5
-                    self._shazam_ts = rec_done
+                    # offset is at clip START, so at clip_end_ts playback is at offset + clip_dur
+                    self._shazam_end_offset = offset + clip_dur
+                    self._shazam_clip_end_ts = clip_end_ts
                     self._shazam_active = True
                     if song_q != last_recognized:
                         last_recognized = song_q
@@ -345,6 +361,7 @@ class GlowBorderWindow(Gtk.Window):
                             self.current_lyric = f"♪  {s_artist} — {s_title}" if s_artist else f"♪  {s_title}"
                             self.next_lyric = ""
                             self.lyric_alpha = 1.0
+                            self.lyric_anim = 1.0
             except Exception:
                 pass
             finally:
@@ -353,6 +370,26 @@ class GlowBorderWindow(Gtk.Window):
                         os.remove(tmp_path)
                     except Exception:
                         pass
+
+    def _compute_bands(self, samples):
+        n = min(192, len(samples))
+        if n < 32:
+            return
+        sub = samples[:n]
+        for idx, freq in enumerate(BAND_FREQS):
+            omega = 2.0 * math.pi * freq / 16000.0
+            coeff = 2.0 * math.cos(omega)
+            q1 = q2 = 0.0
+            for s in sub:
+                q0 = coeff * q1 - q2 + (s / 32768.0)
+                q2 = q1
+                q1 = q0
+            mag = math.sqrt(max(0.0, q1 * q1 + q2 * q2 - q1 * q2 * coeff)) / (n * 0.5)
+            val = min(1.0, mag * 3.8)
+            if val > self.bands[idx]:
+                self.bands[idx] = self.bands[idx] * 0.45 + val * 0.55
+            else:
+                self.bands[idx] = self.bands[idx] * 0.78 + val * 0.22
 
     def _audio_loop(self):
         if shutil.which("parec"):
@@ -373,6 +410,7 @@ class GlowBorderWindow(Gtk.Window):
                 if count == 0:
                     continue
                 samples = struct.unpack(f"<{count}h", data[: count * 2])
+                self._compute_bands(samples)
                 rms = math.sqrt(sum(s * s for s in samples) / count) / 32768.0
                 target = 0.0 if rms < 0.003 else min(1.0, (rms - 0.003) * 7.5)
                 if target > self.audio_level:
@@ -440,18 +478,20 @@ class GlowBorderWindow(Gtk.Window):
             self._sample_video_borders()
 
         self.bass_flash *= 0.78
+        self.lyric_anim = max(0.0, self.lyric_anim - 0.08)
+
         if self.audio_level > 0.012:
             spd = self.cfg["speed"]
-            self.hue = (self.hue + (0.0015 + self.audio_level * 0.014) * spd) % 1.0
-            self.phase = (self.phase + (0.04 + self.audio_level * 0.18) * spd) % (math.tau * 8)
+            self.hue = (self.hue + (0.0018 + self.audio_level * 0.015) * spd) % 1.0
+            self.phase = (self.phase + (0.045 + self.audio_level * 0.20) * spd) % (math.tau * 8)
             self.avg_level = self.avg_level * 0.88 + self.audio_level * 0.12
             beat = self.audio_level > max(0.065, self.avg_level * 1.20)
             if beat:
-                self.bass_flash = min(1.0, self.bass_flash + 0.55 + self.audio_level * 0.40)
-            self._spawn_border_sparkles(beat)
+                self.bass_flash = min(1.0, self.bass_flash + 0.58 + self.audio_level * 0.40)
+            self._spawn_border_atoms(beat)
 
         had_visuals = bool(self.particles or self.lyric_alpha > 0.02 or self.bass_flash > 0.02)
-        self._step_border_sparkles()
+        self._step_atoms()
 
         if self.particles or self.lyric_alpha > 0.02 or self.bass_flash > 0.02 or self.audio_level > 0.01:
             self._needs_clear = True
@@ -467,62 +507,75 @@ class GlowBorderWindow(Gtk.Window):
             return (self.hue + random.uniform(-0.20, 0.35)) % 1.0
         return (self.cfg["hue_base"] + ((self.hue * 0.35 + random.random() * span) % span)) % 1.0
 
-    def _spawn_border_sparkles(self, beat: bool):
-        """Spawn subtle sparkles strictly in the outer screen border (never in the center video)."""
+    def _spawn_lyric_wave(self):
+        """Atom-wave dispersion bursting gently from the lyric HUD."""
+        alloc = self.get_allocation()
+        w, h = max(320, alloc.width), max(240, alloc.height)
+        for _ in range(14):
+            if len(self.particles) >= self.cfg["max_atoms"]:
+                break
+            x = w * 0.5 + random.uniform(-220.0, 220.0)
+            y = h - 78.0 + random.uniform(-12.0, 12.0)
+            vx = random.uniform(-2.8, 2.8)
+            vy = random.uniform(-1.6, 0.8)
+            self.particles.append([x, y, vx, vy, random.uniform(1.1, 2.2), self._pick_hue(), 28.0, 28.0])
+
+    def _spawn_border_atoms(self, beat: bool):
         alloc = self.get_allocation()
         w, h = max(320, alloc.width), max(240, alloc.height)
         if len(self.particles) > self.cfg["max_atoms"]:
             return
-        border_w = min(110.0, w * 0.08)
-        border_h = min(64.0, h * 0.06)
+        border_w = min(115.0, w * 0.085)
+        border_h = min(68.0, h * 0.065)
         count = int(2 + self.audio_level * 4) if beat else 1
         for _ in range(count):
             edge = random.randint(0, 3)
-            if edge == 0:  # top border strip
-                x = random.uniform(12.0, w - 12.0)
-                y = random.uniform(4.0, border_h)
-                vx, vy = random.uniform(-0.8, 0.8), random.uniform(-0.4, 0.3)
-            elif edge == 1:  # bottom border strip
-                x = random.uniform(12.0, w - 12.0)
-                y = random.uniform(h - border_h, h - 4.0)
-                vx, vy = random.uniform(-0.8, 0.8), random.uniform(-0.3, 0.4)
-            elif edge == 2:  # left border strip
-                x = random.uniform(4.0, border_w)
-                y = random.uniform(12.0, h - 12.0)
-                vx, vy = random.uniform(-0.4, 0.3), random.uniform(-0.8, 0.8)
-            else:  # right border strip
-                x = random.uniform(w - border_w, w - 4.0)
-                y = random.uniform(12.0, h - 12.0)
-                vx, vy = random.uniform(-0.3, 0.4), random.uniform(-0.8, 0.8)
-            sz = random.uniform(1.0, 2.0) * (1.15 if beat else 0.90)
+            if edge == 0:
+                x, y = random.uniform(12.0, w - 12.0), random.uniform(4.0, border_h)
+                vx, vy = random.uniform(-1.0, 1.0), random.uniform(-0.4, 0.5)
+            elif edge == 1:
+                x, y = random.uniform(12.0, w - 12.0), random.uniform(h - border_h, h - 4.0)
+                vx, vy = random.uniform(-1.0, 1.0), random.uniform(-0.5, 0.4)
+            elif edge == 2:
+                x, y = random.uniform(4.0, border_w), random.uniform(12.0, h - 12.0)
+                vx, vy = random.uniform(-0.4, 0.5), random.uniform(-1.0, 1.0)
+            else:
+                x, y = random.uniform(w - border_w, w - 4.0), random.uniform(12.0, h - 12.0)
+                vx, vy = random.uniform(-0.5, 0.4), random.uniform(-1.0, 1.0)
+            sz = random.uniform(1.0, 2.2) * (1.20 if beat else 0.90)
             life = random.uniform(26.0, 48.0)
             self.particles.append([x, y, vx, vy, sz, self._pick_hue(), life, life])
 
-    def _step_border_sparkles(self):
-        alloc = self.get_allocation()
-        w, h = max(320, alloc.width), max(240, alloc.height)
-        border_w = min(120.0, w * 0.09)
-        border_h = min(70.0, h * 0.07)
+    def _step_atoms(self):
         alive = []
         for p in self.particles:
-            p[0] += p[2]
-            p[1] += p[3]
+            p[0] += p[2] + math.sin(self.phase + p[1] * 0.03) * 0.45
+            p[1] += p[3] + math.cos(self.phase + p[0] * 0.03) * 0.35
             p[2] *= 0.96
             p[3] *= 0.96
             p[6] -= 1.0
-            in_border = (p[0] < border_w or p[0] > w - border_w or p[1] < border_h or p[1] > h - border_h)
-            if p[6] > 0 and in_border:
+            if p[6] > 0:
                 alive.append(p)
         self.particles = alive
 
     def _draw_sparkle(self, cr: cairo.Context, x: float, y: float, arm: float, r: float, g: float, b: float, alpha: float):
         cr.set_source_rgba(r, g, b, alpha)
-        cr.set_line_width(max(0.6, arm * 0.20))
+        cr.set_line_width(max(0.6, arm * 0.22))
         cr.move_to(x - arm, y)
         cr.line_to(x + arm, y)
         cr.move_to(x, y - arm)
         cr.line_to(x, y + arm)
         cr.stroke()
+
+    def _draw_3d_bar(self, cr: cairo.Context, x: float, y: float, bw: float, bh: float, r: float, g: float, b: float, alpha: float):
+        # 3D extruded shadow face
+        cr.set_source_rgba(r * 0.32, g * 0.32, b * 0.32, alpha * 0.72)
+        cr.rectangle(x + 3.0, y + 3.0, bw, bh)
+        cr.fill()
+        # Main glowing bar body
+        cr.set_source_rgba(r, g, b, alpha)
+        cr.rectangle(x, y, bw, bh)
+        cr.fill()
 
     def on_draw(self, _widget, cr: cairo.Context):
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -534,142 +587,107 @@ class GlowBorderWindow(Gtk.Window):
 
         alloc = self.get_allocation()
         w, h = max(1, alloc.width), max(1, alloc.height)
-        sat = self.cfg.get("sat", 0.60)
+        sat = self.cfg.get("sat", 0.70)
         cr.set_operator(cairo.OPERATOR_OVER)
 
-        # 1) Live Video Border Mirror (Ambilight along outer edges — center stays 100% clear)
-        mirror_a = min(0.62, 0.30 + self.audio_level * 0.24 + self.bass_flash * 0.12)
+        # 1) Live Ambilight Border Mirror
+        mirror_a = min(0.64, 0.30 + self.audio_level * 0.24 + self.bass_flash * 0.14)
         bw = w * 0.22
         bh = h * 0.14
-        lr, lg, lb = self.edge_colors[0]
-        pat_l = cairo.LinearGradient(0, 0, bw, 0)
-        pat_l.add_color_stop_rgba(0.0, lr, lg, lb, mirror_a)
-        pat_l.add_color_stop_rgba(1.0, lr, lg, lb, 0.0)
-        cr.set_source(pat_l)
-        cr.rectangle(0, 0, bw, h)
-        cr.fill()
+        for (x0, y0, x1, y1, rx, ry, rw, rh, ec, mult) in (
+            (0, 0, bw, 0, 0, 0, bw, h, self.edge_colors[0], 1.0),
+            (w, 0, w - bw, 0, w - bw, 0, bw, h, self.edge_colors[1], 1.0),
+            (0, 0, 0, bh, 0, 0, w, bh, self.edge_colors[2], 0.72),
+            (0, h, 0, h - bh, 0, h - bh, w, bh, self.edge_colors[3], 0.72),
+        ):
+            pat = cairo.LinearGradient(x0, y0, x1, y1)
+            pat.add_color_stop_rgba(0.0, ec[0], ec[1], ec[2], mirror_a * mult)
+            pat.add_color_stop_rgba(1.0, ec[0], ec[1], ec[2], 0.0)
+            cr.set_source(pat)
+            cr.rectangle(rx, ry, rw, rh)
+            cr.fill()
 
-        rr, rg, rb = self.edge_colors[1]
-        pat_r = cairo.LinearGradient(w, 0, w - bw, 0)
-        pat_r.add_color_stop_rgba(0.0, rr, rg, rb, mirror_a)
-        pat_r.add_color_stop_rgba(1.0, rr, rg, rb, 0.0)
-        cr.set_source(pat_r)
-        cr.rectangle(w - bw, 0, bw, h)
-        cr.fill()
-
-        tr_c, tg_c, tb_c = self.edge_colors[2]
-        pat_t = cairo.LinearGradient(0, 0, 0, bh)
-        pat_t.add_color_stop_rgba(0.0, tr_c, tg_c, tb_c, mirror_a * 0.72)
-        pat_t.add_color_stop_rgba(1.0, tr_c, tg_c, tb_c, 0.0)
-        cr.set_source(pat_t)
-        cr.rectangle(0, 0, w, bh)
-        cr.fill()
-
-        br, bg, bb = self.edge_colors[3]
-        pat_b = cairo.LinearGradient(0, h, 0, h - bh)
-        pat_b.add_color_stop_rgba(0.0, br, bg, bb, mirror_a * 0.72)
-        pat_b.add_color_stop_rgba(1.0, br, bg, bb, 0.0)
-        cr.set_source(pat_b)
-        cr.rectangle(0, h - bh, w, bh)
-        cr.fill()
-
-        # 2) Soft Blunt Beat-Reactive Edge Glow & Corner Focus Lights (outer borders only)
+        # 2) Whole-screen 3D Perspective Corner Depth Rays + Blunt Beat Focus Glows
         if self.bass_flash > 0.02 or self.audio_level > 0.02:
-            fr, fg, fb = colorsys.hsv_to_rgb(self.hue, sat, 0.95)
-            flash_a = self.bass_flash * 0.16 * self.cfg["flash_gain"]
-            if flash_a > 0.005:
-                gw = min(w, h) * (0.06 + self.bass_flash * 0.04)
-                for x0, y0, x1, y1, rx, ry, rw, rh in (
-                    (0, 0, gw, 0, 0, 0, gw, h),
-                    (w, 0, w - gw, 0, w - gw, 0, gw, h),
-                    (0, 0, 0, gw, 0, 0, w, gw),
-                    (0, h, 0, h - gw, 0, h - gw, w, gw),
-                ):
-                    gpat = cairo.LinearGradient(x0, y0, x1, y1)
-                    gpat.add_color_stop_rgba(0.0, fr, fg, fb, flash_a)
-                    gpat.add_color_stop_rgba(1.0, fr, fg, fb, 0.0)
-                    cr.set_source(gpat)
-                    cr.rectangle(rx, ry, rw, rh)
-                    cr.fill()
+            spot_a = (0.05 + self.bass_flash * 0.18 + self.audio_level * 0.08) * self.cfg["spot_gain"]
+            rad = min(w, h) * (0.30 + self.bass_flash * 0.14)
+            for idx, (cx, cy) in enumerate(((0, 0), (w, 0), (0, h), (w, h))):
+                sr, sg, sb = colorsys.hsv_to_rgb((self.hue + idx * 0.10) % 1.0, sat, 0.96)
+                rpat = cairo.RadialGradient(cx, cy, 2.0, cx, cy, rad)
+                rpat.add_color_stop_rgba(0.0, sr, sg, sb, spot_a)
+                rpat.add_color_stop_rgba(0.5, sr, sg, sb, spot_a * 0.30)
+                rpat.add_color_stop_rgba(1.0, sr, sg, sb, 0.0)
+                cr.set_source(rpat)
+                cr.rectangle(max(0, cx - rad), max(0, cy - rad), rad * 2, rad * 2)
+                cr.fill()
 
-            spot_a = (0.05 + self.bass_flash * 0.16 + self.audio_level * 0.08) * self.cfg["spot_gain"]
-            if spot_a > 0.005:
-                rad = min(w, h) * (0.28 + self.bass_flash * 0.12)
-                for idx, (cx, cy) in enumerate(((0, 0), (w, 0), (0, h), (w, h))):
-                    sr, sg, sb = colorsys.hsv_to_rgb((self.hue + idx * 0.08) % 1.0, sat, 0.95)
-                    rpat = cairo.RadialGradient(cx, cy, 2.0, cx, cy, rad)
-                    rpat.add_color_stop_rgba(0.0, sr, sg, sb, spot_a)
-                    rpat.add_color_stop_rgba(0.5, sr, sg, sb, spot_a * 0.30)
-                    rpat.add_color_stop_rgba(1.0, sr, sg, sb, 0.0)
-                    cr.set_source(rpat)
-                    cr.rectangle(max(0, cx - rad), max(0, cy - rad), rad * 2, rad * 2)
-                    cr.fill()
+        # 3) All-4-Border 3D Sound Bars (Left, Right, Top, Bottom)
+        if self.audio_level > 0.01:
+            n_bars = 16
+            bar_thick = 5.0
+            max_len_lr = 44.0
+            max_len_tb = 30.0
+            # Left & Right vertical-edge 3D sound bars
+            for i in range(n_bars):
+                bval = min(1.0, self.bands[i] + self.audio_level * 0.25)
+                blen = 4.0 + bval * max_len_lr
+                ty = h * (0.14 + (i / n_bars) * 0.72)
+                br, bg, bb = colorsys.hsv_to_rgb((self.hue + i * 0.025) % 1.0, sat, 1.0)
+                a = 0.40 + bval * 0.52
+                self._draw_3d_bar(cr, 6.0, ty, blen, bar_thick, br, bg, bb, a)
+                self._draw_3d_bar(cr, w - 6.0 - blen, ty, blen, bar_thick, br, bg, bb, a)
+            # Top & Bottom horizontal-edge 3D sound bars
+            for i in range(n_bars):
+                bval = min(1.0, self.bands[(n_bars - 1) - i] + self.audio_level * 0.25)
+                blen = 4.0 + bval * max_len_tb
+                tx = w * (0.14 + (i / n_bars) * 0.72)
+                br, bg, bb = colorsys.hsv_to_rgb((self.hue + 0.15 + i * 0.025) % 1.0, sat, 1.0)
+                a = 0.36 + bval * 0.48
+                self._draw_3d_bar(cr, tx, 6.0, bar_thick, blen, br, bg, bb, a)
+                self._draw_3d_bar(cr, tx, h - 6.0 - blen, bar_thick, blen, br, bg, bb, a)
 
-        # 3) Luxury Double-Line Frame + Diamond Corner Accents + Gen-Z Side Equalizer
-        hr, hg, hb = colorsys.hsv_to_rgb(self.hue, sat * 0.85, 1.0)
-        gr, gg, gb = (0.96, 0.82, 0.48)  # Champagne gold accent
-        hud_a = 0.28 + min(0.55, self.audio_level * 0.55 + self.bass_flash * 0.25)
-        brk = 34.0 + self.bass_flash * 12.0
+        # 4) Luxury Champagne-Gold Corner Frame
+        gr, gg, gb = (0.96, 0.82, 0.48)
+        hud_a = 0.30 + min(0.55, self.audio_level * 0.50 + self.bass_flash * 0.25)
+        brk = 32.0 + self.bass_flash * 12.0
         pad = 12.0
-        cr.set_source_rgba(hr, hg, hb, hud_a)
-        cr.set_line_width(1.8)
+        cr.set_source_rgba(gr, gg, gb, hud_a)
+        cr.set_line_width(1.6)
         for cx, cy, sx, sy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
             cr.move_to(cx + sx * brk, cy)
             cr.line_to(cx, cy)
             cr.line_to(cx, cy + sy * brk)
         cr.stroke()
 
-        # Inner champagne-gold luxury hairline + corner diamond glints
-        pad2 = 18.0
-        brk2 = 18.0 + self.bass_flash * 6.0
-        cr.set_source_rgba(gr, gg, gb, hud_a * 0.72)
-        cr.set_line_width(1.0)
-        for cx, cy, sx, sy in ((pad2, pad2, 1, 1), (w - pad2, pad2, -1, 1), (pad2, h - pad2, 1, -1), (w - pad2, h - pad2, -1, -1)):
-            cr.move_to(cx + sx * brk2, cy)
-            cr.line_to(cx, cy)
-            cr.line_to(cx, cy + sy * brk2)
-        cr.stroke()
-
-        if self.audio_level > 0.015:
-            cr.set_line_width(1.8)
-            for idx in range(14):
-                ty = h * (0.18 + idx * 0.048)
-                wave = 0.30 + 0.70 * abs(math.sin(self.phase * 1.8 + idx * 0.52))
-                tick_len = 6.0 + self.audio_level * 28.0 * wave
-                tr, tg, tb = colorsys.hsv_to_rgb((self.hue + idx * 0.03) % 1.0, sat, 1.0)
-                cr.set_source_rgba(tr, tg, tb, 0.34 + self.audio_level * 0.50)
-                cr.move_to(6.0, ty)
-                cr.line_to(6.0 + tick_len, ty)
-                cr.move_to(w - 6.0, ty)
-                cr.line_to(w - 6.0 - tick_len, ty)
-                cr.stroke()
-
-        # 4) Subtle Border-Only Sparkles
+        # 5) Border & Lyric Atom-Wave Dispersion Sparkles
         for x, y, _vx, _vy, sz, p_hue, life, max_life in self.particles:
             frac = life / max_life
             twinkle = 0.55 + 0.45 * math.sin(self.phase * 3.0 + x * 0.05)
             pr, pg, pb = colorsys.hsv_to_rgb(p_hue, sat, 0.95)
-            self._draw_sparkle(cr, x, y, sz * 2.2, min(1.0, pr + 0.3), min(1.0, pg + 0.3), min(1.0, pb + 0.3), frac * twinkle * 0.85)
+            self._draw_sparkle(cr, x, y, sz * 2.2, min(1.0, pr + 0.35), min(1.0, pg + 0.35), min(1.0, pb + 0.35), frac * twinkle * 0.88)
 
-        # 5) Luxury Gen-Z Glassmorphic Synced Lyrics HUD (Bottom-Center)
+        # 6) 3D-Glow Stylish Italic Lyrics HUD with Beat Animation & Transition
         if self.lyric_alpha > 0.02 and self.current_lyric:
             la = min(1.0, self.lyric_alpha)
-            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.78, 1.0)
-            cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(23.0)
+            tr, tg, tb = colorsys.hsv_to_rgb(self.hue, sat * 0.82, 1.0)
+            beat_scale = 24.0 + self.bass_flash * 3.5
+            slide_y = self.lyric_anim * 10.0
+
+            cr.select_font_face("Serif", cairo.FONT_SLANT_ITALIC, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(beat_scale)
             ext = cr.text_extents(self.current_lyric)
             tx = (w - ext.width) * 0.5
-            ty = h - 78.0
+            ty = h - 76.0 + slide_y
 
-            box_w = max(ext.width + 56.0, 260.0)
-            box_h = 62.0 if self.next_lyric else 40.0
+            box_w = max(ext.width + 64.0, 280.0)
+            box_h = 66.0 if self.next_lyric else 44.0
             bx = (w - box_w) * 0.5
-            by = ty - 28.0
-            cr.set_source_rgba(0.03, 0.04, 0.08, la * 0.62)
+            by = ty - 30.0
+            cr.set_source_rgba(0.03, 0.04, 0.08, la * 0.65)
             cr.rectangle(bx, by, box_w, box_h)
             cr.fill()
-            cr.set_source_rgba(0.96, 0.82, 0.48, la * 0.45)
-            cr.set_line_width(1.0)
+            cr.set_source_rgba(0.96, 0.82, 0.48, la * (0.42 + self.bass_flash * 0.35))
+            cr.set_line_width(1.2)
             cr.rectangle(bx, by, box_w, box_h)
             cr.stroke()
 
@@ -678,27 +696,31 @@ class GlowBorderWindow(Gtk.Window):
             cur_x = tx
             space_w = cr.text_extents(" ").x_advance
             for idx, word in enumerate(words):
-                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.65)
-                cr.move_to(cur_x + 2, ty + 2)
+                # 3D extruded depth + soft neon glow layers
+                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.72)
+                cr.move_to(cur_x + 3.0, ty + 3.0)
                 cr.show_text(word)
                 if idx < active_count:
-                    cr.set_source_rgba(min(1.0, tr + 0.45), min(1.0, tg + 0.45), min(1.0, tb + 0.45), la * 0.96)
+                    cr.set_source_rgba(tr, tg, tb, la * 0.45)
+                    cr.move_to(cur_x + 1.4, ty + 1.4)
+                    cr.show_text(word)
+                    cr.set_source_rgba(min(1.0, tr + 0.50), min(1.0, tg + 0.50), min(1.0, tb + 0.50), la * 0.98)
                 else:
-                    cr.set_source_rgba(0.80, 0.84, 0.90, la * 0.48)
+                    cr.set_source_rgba(0.82, 0.85, 0.92, la * 0.50)
                 cr.move_to(cur_x, ty)
                 cr.show_text(word)
                 cur_x += cr.text_extents(word).x_advance + space_w
 
             if self.next_lyric:
-                cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-                cr.set_font_size(15.0)
+                cr.select_font_face("Serif", cairo.FONT_SLANT_ITALIC, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(15.5)
                 ext2 = cr.text_extents(self.next_lyric)
                 tx2 = (w - ext2.width) * 0.5
-                ty2 = h - 50.0
-                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.45)
+                ty2 = ty + 26.0
+                cr.set_source_rgba(0.0, 0.0, 0.0, la * 0.50)
                 cr.move_to(tx2 + 1.5, ty2 + 1.5)
                 cr.show_text(self.next_lyric)
-                cr.set_source_rgba(0.85, 0.85, 0.92, la * 0.55)
+                cr.set_source_rgba(0.86, 0.88, 0.94, la * 0.58)
                 cr.move_to(tx2, ty2)
                 cr.show_text(self.next_lyric)
 
